@@ -16,7 +16,7 @@ class StudentController extends Controller
     public function index(Request $request)
     {
        // جلب الطلاب مع بيانات القسم والمرحلة المرتبطتين بهم (Eager Loading لمنع بطء الاستعلام)
-        $query = Student::with(['department', 'stage']);
+       $query = Student::with(['department', 'stage'])->withCount('faceSamples');
 
         if ($request->filled('search')) {
             $search = $request->search;

@@ -42,7 +42,9 @@ class Student extends Model
         return $this->belongsTo(Stage::class, 'stage_id');
     }
 
-    // العلاقة مع جدول بصمات الوجوه (Face Samples) الموجود في قاعدة بيانات بايثون
+    /**
+     * العلاقة: الطالب يمتلك عدة بصمات وصور وجوه (Multi-Embeddings)
+     */
     public function faceSamples()
     {
         return $this->hasMany(FaceSample::class, 'student_id');

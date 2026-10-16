@@ -31,6 +31,11 @@ class Department extends Model
         return $this->hasMany(Stage::class, 'department_id');
     }
 
+    public function subjects()
+    {
+        return $this->hasMany(Subject::class, 'department_id');
+    }
+
     // العلاقة: القسم الواحد يضم العديد من الطلاب
     public function students()
     {

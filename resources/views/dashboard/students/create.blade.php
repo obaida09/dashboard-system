@@ -60,15 +60,17 @@
                         @endforeach
                     </select>
                 </div>
-
-                <select name="stage_id" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
-                    <option value="">— اختر المرحلة الدراسية —</option>
-                    @foreach($stages as $stg)
-                        <option value="{{ $stg->id }}" {{ old('stage_id', $student->stage_id ?? '') == $stg->id ? 'selected' : '' }}>
-                            {{ $stg->name }} {{ $stg->group_name ? "({$stg->group_name})" : '' }}
-                        </option>
-                    @endforeach
-                </select>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-2">المرحلة الدراسية</label>
+                    <select name="stage_id" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <option value="">— اختر المرحلة الدراسية —</option>
+                        @foreach($stages as $stg)
+                            <option value="{{ $stg->id }}" {{ old('stage_id', $student->stage_id ?? '') == $stg->id ? 'selected' : '' }}>
+                                {{ $stg->name }} {{ $stg->group_name ? "({$stg->group_name})" : '' }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
 
             <div class="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">

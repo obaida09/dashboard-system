@@ -78,9 +78,10 @@
                 </li>
 
                 <li>
-                    <a href="#" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm hover:bg-slate-800/70 hover:text-white transition">
+                    <a href="{{ route('dashboard.face-samples.index') }}"
+                    class="flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->routeIs('dashboard.face-samples.*') ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25' : 'hover:bg-slate-800/70 hover:text-white' }}">
                         <div class="flex items-center gap-3">
-                            <i class="fa-solid fa-face-viewfinder w-5 text-center text-emerald-400"></i>
+                            <i class="fa-solid fa-face-viewfinder w-5 text-center {{ request()->routeIs('dashboard.face-samples.*') ? 'text-white' : 'text-emerald-400' }}"></i>
                             <span>بصمات الوجوه (Samples)</span>
                         </div>
                     </a>
@@ -107,9 +108,10 @@
                     </a>
                 </li>
                 <li>
-                    <a href="#" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm hover:bg-slate-800/70 hover:text-white transition">
-                        <i class="fa-solid fa-book-open w-5 text-center text-pink-400"></i>
-                        <span>المواد والمحاضرات</span>
+                    <a href="{{ route('dashboard.subjects.index') }}"
+                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->routeIs('dashboard.subjects.*') ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25' : 'hover:bg-slate-800/70 hover:text-white' }}">
+                        <i class="fa-solid fa-book-open w-5 text-center {{ request()->routeIs('dashboard.subjects.*') ? 'text-white' : 'text-pink-400' }}"></i>
+                        <span>المواد الدراسية</span>
                     </a>
                 </li>
             </ul>
