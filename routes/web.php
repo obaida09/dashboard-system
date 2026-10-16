@@ -6,6 +6,7 @@ use App\Http\Controllers\Dashboard\StageController;
 use App\Http\Controllers\Dashboard\SubjectController;
 use App\Http\Controllers\Dashboard\StudentController;
 use App\Http\Controllers\Dashboard\FaceSampleController;
+use App\Http\Controllers\Dashboard\LectureController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -31,4 +32,12 @@ Route::prefix('dashboard')->name('dashboard.')->group(function () {
     Route::get('face-samples/{faceSample}/image', [FaceSampleController::class, 'image'])->name('face-samples.image');
     Route::post('face-samples/merge', [FaceSampleController::class, 'merge'])->name('face-samples.merge');
     Route::delete('face-samples/{faceSample}', [FaceSampleController::class, 'destroy'])->name('face-samples.destroy');
+
+    // مسارات إدارة المحاضرات
+    Route::resource('lectures', LectureController::class)->except(['edit', 'update']);
+    Route::post('lectures/{lecture}/start', [LectureController::class, 'start'])->name('lectures.start');
+    Route::post('lectures/{lecture}/end', [LectureController::class, 'end'])->name('lectures.end');
+    Route::patch('lectures/{lecture}/attendances/{attendance}', [LectureController::class, 'updateAttendance'])->name('lectures.attendance.update');
+
+
 });

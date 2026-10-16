@@ -59,6 +59,27 @@ class StudentController extends Controller
     }
 
     /**
+     * عرض ملف الطالب الشامل مع كافة عينات بصمات الوجوه الخاصة به
+     */
+    public function show(Student $student)
+    {
+        // جلب علاقات الطالب (القسم، المرحلة، وبصمات الوجوه مرتبة بالأحدث)
+        $student->load(['department', 'stage', 'faceSamples' => function($q) {
+            $q->latest('created_at');
+        }]);
+
+        // إحصائيات العينات حسب مستوى المسافة للطالب
+        $sampleStats = [
+            'total'  => $student->faceSamples->count(),
+            'near'   => $student->faceSamples->where('level', 'near')->count(),
+            'medium' => $student->faceSamples->where('level', 'medium')->count(),
+            'far'    => $student->faceSamples->where('level', 'far')->count(),
+        ];
+
+        return view('dashboard.students.show', compact('student', 'sampleStats'));
+    }
+
+    /**
      * حفظ الطالب الجديد في قاعدة البيانات
      */
     public function store(Request $request)
@@ -88,6 +109,8 @@ class StudentController extends Controller
        // جلب الأقسام الفعّالة لتعديل قسم الطالب
         $departments = Department::where('is_active', true)->orderBy('name')->get();
         $stages = Stage::where('is_active', true)->orderBy('level')->get();
+        // جلب بيانات الطالب مع عينات بصمات الوجوه الخاصة به
+        $student->load('faceSamples');
         return view('dashboard.students.edit', compact('student', 'departments', 'stages'));
     }
 

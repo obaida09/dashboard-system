@@ -42,6 +42,11 @@ class Student extends Model
         return $this->belongsTo(Stage::class, 'stage_id');
     }
 
+    public function attendances()
+    {
+        return $this->hasMany(Attendance::class, 'student_id');
+    }
+
     /**
      * العلاقة: الطالب يمتلك عدة بصمات وصور وجوه (Multi-Embeddings)
      */

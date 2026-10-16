@@ -173,6 +173,12 @@
                                         <span>{{ $student->is_default ? 'تثبيت الاسم' : 'تعديل' }}</span>
                                     </a>
 
+                                    <!-- زر عرض الملف الشامل -->
+                                    <a href="{{ route('dashboard.students.show', $student->id) }}"
+                                    class="p-2 text-sky-600 hover:bg-sky-50 rounded-lg transition" title="ملف الطالب الشامل">
+                                        <i class="fa-solid fa-eye"></i>
+                                    </a>
+
                                     <form action="{{ route('dashboard.students.destroy', $student->id) }}" method="POST"
                                           onsubmit="return confirm('هل أنت متأكد من حذف هذا الطالب نهائياً؟');">
                                         @csrf
