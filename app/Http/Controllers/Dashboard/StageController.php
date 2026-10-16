@@ -151,4 +151,23 @@ class StageController extends Controller
         return redirect()->route('dashboard.stages.index')
             ->with('success', 'تم حذف المرحلة الدراسية بنجاح.');
     }
+
+
+    /**
+     * إرجاع المراحل الخاصة بقسم معين بصيغة JSON لاستخدامها في التحديث الديناميكي
+     */
+    public function getByDepartment(\App\Models\Department $department)
+    {
+        // جلب المراحل الخاصة بهذا القسم + المراحل العامة (التي department_id فيها فارغ)
+        $stages = \App\Models\Stage::where('is_active', true)
+            ->where(function ($q) use ($department) {
+                $q->where('department_id', $department->id)
+                  ->orWhereNull('department_id');
+            })
+            .orderBy('level')
+            ->get(['id', 'name', 'group_name', 'level']);
+
+        return response()->json($stages);
+    }
+
 }

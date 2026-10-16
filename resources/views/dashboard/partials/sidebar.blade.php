@@ -142,6 +142,13 @@
                     </a>
                 </li>
                 <li>
+                    <a href="{{ route('dashboard.classrooms.index') }}"
+                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->routeIs('dashboard.classrooms.*') ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800/70 hover:text-white' }}">
+                        <i class="fa-solid fa-school w-5 text-center text-teal-400"></i>
+                        <span>القاعات وكاميرات البث</span>
+                    </a>
+                </li>
+                <li>
                     <a href="#"
                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm hover:bg-slate-800/70 hover:text-white transition">
                         <i class="fa-solid fa-file-export w-5 text-center text-teal-400"></i>

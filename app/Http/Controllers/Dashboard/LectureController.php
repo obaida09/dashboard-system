@@ -72,7 +72,7 @@ class LectureController extends Controller
         $validated = $request->validate([
             'subject_id'           => 'required|exists:subjects,id',
             'title'                => 'nullable|string|max:255',
-            'classroom'            => 'required|string|max:100',
+            'classroom_id'         => 'required|string|max:100|exists:classrooms,id',
             'study_type'           => 'required|in:morning,evening',
             'grace_period_minutes' => 'required|integer|min:0|max:60',
             'start_now'            => 'nullable|boolean',
@@ -86,7 +86,7 @@ class LectureController extends Controller
         // إذا اختار "بدء المحاضرة الآن"، نوقف أي محاضرة أخرى مفتوحة في نفس القاعة منعاً للتداخل
         if ($startNow) {
             Lecture::where('status', 'running')
-                ->where('classroom', $validated['classroom'])
+                ->where('classroom_id', $validated['classroom_id'])
                 ->update(['status' => 'completed', 'ended_at' => now()]);
         }
 
@@ -96,7 +96,7 @@ class LectureController extends Controller
             'department_id'        => $subject->department_id,
             'stage_id'             => $subject->stage_id,
             'teacher_name'         => $subject->teacher_name,
-            'classroom'            => $validated['classroom'],
+            'classroom_id'         => $validated['classroom_id'],
             'study_type'           => $validated['study_type'],
             'grace_period_minutes' => $validated['grace_period_minutes'],
             'status'               => $startNow ? 'running' : 'scheduled',

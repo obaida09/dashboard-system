@@ -7,6 +7,7 @@ use App\Http\Controllers\Dashboard\SubjectController;
 use App\Http\Controllers\Dashboard\StudentController;
 use App\Http\Controllers\Dashboard\FaceSampleController;
 use App\Http\Controllers\Dashboard\LectureController;
+use App\Http\Controllers\Dashboard\ClassroomController;
 
 Route::get('/', function () {
     return view('welcome');
@@ -39,5 +40,17 @@ Route::prefix('dashboard')->name('dashboard.')->group(function () {
     Route::post('lectures/{lecture}/end', [LectureController::class, 'end'])->name('lectures.end');
     Route::patch('lectures/{lecture}/attendances/{attendance}', [LectureController::class, 'updateAttendance'])->name('lectures.attendance.update');
 
+    // 7. إدارة القاعات وكاميرات البث (تمت الإضافة)
+    Route::resource('classrooms', ClassroomController::class);
 
+
+
+
+
+
+
+
+
+    // مسار API لجلب المراحل الدراسية بناءً على القسم المحدد (يُستخدم في واجهة المستخدم الديناميكية)
+    Route::get('api/departments/{department}/stages', [StageController::class, 'getByDepartment'])->name('api.department.stages');
 });

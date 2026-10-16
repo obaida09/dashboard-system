@@ -6,6 +6,7 @@ use Illuminate\Database\Seeder;
 use App\Models\Department;
 use App\Models\Stage;
 use App\Models\Subject;
+use App\Models\Classroom;
 
 class AcademicSeeder extends Seeder
 {
@@ -25,6 +26,14 @@ class AcademicSeeder extends Seeder
             'code' => 'CTE',
             'head_of_department' => 'د. سارة علي',
             'description' => 'قسم يدمج بين المكونات المادية (Hardware) والبرمجيات.',
+            'is_active' => true,
+        ]);
+
+        $csDept = Department::create([
+            'name' => 'علوم الحاسوب',
+            'code' => 'CS',
+            'head_of_department' => 'د. محمد جاسم',
+            'description' => 'قسم يركز على الخوارزميات، تطوير البرمجيات، وأمن البيانات.',
             'is_active' => true,
         ]);
 
@@ -51,6 +60,19 @@ class AcademicSeeder extends Seeder
                 'level' => $index + 1,
                 'group_name' => 'عام',
                 'department_id' => $ceDept->id,
+                'academic_year' => '2025-2026',
+                'is_active' => true,
+            ]);
+        }
+
+        // إنشاء المراحل الدراسية لقسم علوم الحاسوب
+        $csStages = [];
+        foreach ($levels as $index => $levelName) {
+            $csStages[] = Stage::create([
+                'name' => "المرحلة $levelName",
+                'level' => $index + 1,
+                'group_name' => 'عام',
+                'department_id' => $csDept->id,
                 'academic_year' => '2025-2026',
                 'is_active' => true,
             ]);
@@ -97,6 +119,48 @@ class AcademicSeeder extends Seeder
             'stage_id' => $ceStages[0]->id,
             'semester' => 'first',
             'units' => 4,
+            'is_active' => true,
+        ]);
+
+
+// 2. إضافة 5 قاعات دراسية ومختبرات مع روابط الكاميرات الخاصة بها
+        Classroom::create([
+            'name' => 'قاعة الذكاء الاصطناعي 101',
+            'code' => 'LAB-AI-1',
+            'camera_url' => 'http://192.168.0.104:8080/video',
+            'capacity' => 60,
+            'is_active' => true,
+        ]);
+
+        Classroom::create([
+            'name' => 'مختبر الشبكات المتقدم',
+            'code' => 'LAB-NET-2',
+            'camera_url' => 'http://192.168.0.105:8080/video',
+            'capacity' => 45,
+            'is_active' => true,
+        ]);
+
+        Classroom::create([
+            'name' => 'قاعة الدراسات المركزية (أ)',
+            'code' => 'HALL-A',
+            'camera_url' => 'http://192.168.0.106:8080/video',
+            'capacity' => 100,
+            'is_active' => true,
+        ]);
+
+        Classroom::create([
+            'name' => 'مختبر البرمجة والرؤية الحاسوبية',
+            'code' => 'LAB-CV-3',
+            'camera_url' => 'http://192.168.0.107:8080/video',
+            'capacity' => 40,
+            'is_active' => true,
+        ]);
+
+        Classroom::create([
+            'name' => 'قاعة المحاضرات النموذجية 202',
+            'code' => 'ROOM-202',
+            'camera_url' => 'http://192.168.0.108:8080/video',
+            'capacity' => 50,
             'is_active' => true,
         ]);
     }

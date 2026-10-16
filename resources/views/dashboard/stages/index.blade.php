@@ -123,7 +123,10 @@
                             </td>
 
                             <td class="py-4 px-6 font-medium text-slate-700">
-                                {{ $stage->department->name ?? '— عام لجميع الأقسام —' }}
+                                <a href="{{ $stage->department_id ? route('dashboard.departments.show', $stage->department_id) : '#' }}"
+                                   class="hover:underline">
+                                    {{ $stage->department->name ?? '— عام لجميع الأقسام —' }}
+                                </a>
                             </td>
 
                             <td class="py-4 px-6 font-mono text-xs text-slate-500">

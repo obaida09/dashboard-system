@@ -50,4 +50,9 @@ class Lecture extends Model
     {
         return $this->hasMany(Attendance::class, 'lecture_id');
     }
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'classroom_id');
+    }
 }

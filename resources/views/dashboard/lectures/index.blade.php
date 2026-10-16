@@ -130,8 +130,12 @@
                             </td>
 
                             <td class="py-4 px-6">
-                                <span class="font-bold text-slate-700 block text-xs">{{ $lecture->department->name ?? '—' }}</span>
-                                <span class="text-xs text-indigo-600 font-semibold">{{ $lecture->stage->name ?? '—' }}</span>
+                                <a href="{{ route('dashboard.departments.show', $lecture->department_id) }}" class="hover:underline">
+                                    <span class="font-bold text-slate-700 block text-xs">{{ $lecture->department->name ?? '—' }}</span>
+                                </a>
+                                <a href="{{ route('dashboard.stages.show', $lecture->stage_id) }}" class="hover:underline">
+                                    <span class="text-xs text-indigo-600 font-semibold">{{ $lecture->stage->name ?? '—' }}</span>
+                                </a>
                             </td>
 
                             <td class="py-4 px-6 text-xs">

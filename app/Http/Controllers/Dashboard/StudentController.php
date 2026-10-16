@@ -88,8 +88,20 @@ class StudentController extends Controller
             'name'          => 'required|string|max:255',
             'university_id' => 'nullable|string|max:50|unique:students,university_id',
             'department_id' => 'nullable|integer',
-            'stage_id'      => 'nullable|integer',
             'study_type'    => 'required|in:morning,evening',
+            'stage_id' => [
+                'required',
+                'exists:stages,id',
+                function ($attribute, $value, $fail) use ($request) {
+                    if ($request->filled('department_id') && $value) {
+                        $stage = \App\Models\Stage::find($value);
+                        // نتأكد أن المرحلة إما عامة أو تتبع نفس القسم المختار حصراً
+                        if ($stage && $stage->department_id && $stage->department_id != $request->department_id) {
+                            $fail('المرحلة الدراسية المختارة لا تنتمي إلى القسم العلمي المحدد.');
+                        }
+                    }
+                },
+            ],
         ]);
 
         // بما أن الإضافة يدوية من المقرر، فالحالة تكون مثبتة رسمياً (is_default = false)
@@ -122,9 +134,21 @@ class StudentController extends Controller
         $validated = $request->validate([
             'name'          => 'required|string|max:255',
             'university_id' => 'nullable|string|max:50|unique:students,university_id,' . $student->id,
-            'department_id' => 'nullable|integer',
-            'stage_id'      => 'nullable|integer',
+            'department_id' => 'required|integer',
             'study_type'    => 'required|in:morning,evening',
+            'stage_id' => [
+                'required',
+                'exists:stages,id',
+                function ($attribute, $value, $fail) use ($request) {
+                    if ($request->filled('department_id') && $value) {
+                        $stage = \App\Models\Stage::find($value);
+                        // نتأكد أن المرحلة إما عامة أو تتبع نفس القسم المختار حصراً
+                        if ($stage && $stage->department_id && $stage->department_id != $request->department_id) {
+                            $fail('المرحلة الدراسية المختارة لا تنتمي إلى القسم العلمي المحدد.');
+                        }
+                    }
+                },
+            ],
         ]);
 
         // عند تعديل الطالب وحفظه، يتحول تلقائياً من اسم افتراضي إلى طالب معتمد

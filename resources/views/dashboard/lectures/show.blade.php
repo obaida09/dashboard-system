@@ -123,7 +123,11 @@
                     @forelse($attendances as $att)
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-3.5 px-6 font-mono text-slate-500">#{{ $att->student->id ?? '' }}</td>
-                            <td class="py-3.5 px-6 font-bold text-slate-800">{{ $att->student->name ?? 'طالب محذوف' }}</td>
+                            <td class="py-3.5 px-6 font-bold text-slate-800">
+                                <a href="{{ route('dashboard.students.show', $att->student->id ?? 0) }}" class="hover:underline">
+                                    {{ $att->student->name ?? 'طالب محذوف' }}
+                                </a>
+                            </td>
                             <td class="py-3.5 px-6 font-mono text-xs text-slate-600">{{ $att->student->university_id ?: '—' }}</td>
                             <td class="py-3.5 px-6 font-mono text-xs text-indigo-600">
                                 {{ $att->first_seen_at ? $att->first_seen_at->format('H:i:s') : '—' }}
