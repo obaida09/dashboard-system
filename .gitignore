@@ -13,7 +13,12 @@
 /.zed
 /auth.json
 /node_modules
-/ai_engine
+/ai_engine/buffalo_l
+/ai_engine/data
+/ai_engine/models
+/ai_engine/buffalo_l.zip
+/ai_engine/_pycache_
+
 /public/build
 /public/hot
 /public/storage
