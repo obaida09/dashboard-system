@@ -114,15 +114,17 @@
                     @forelse($lectures as $lecture)
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-4 px-6">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center">
-                                        <i class="fa-solid fa-chalkboard"></i>
+                                <a href="{{ route('dashboard.lectures.show', $lecture->id) }}" class="hover:underline">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center">
+                                            <i class="fa-solid fa-chalkboard"></i>
+                                        </div>
+                                        <div>
+                                            <p class="font-bold text-slate-800">{{ $lecture->title }}</p>
+                                            <span class="text-xs text-slate-400">المادة: {{ $lecture->subject->name ?? '—' }} | القاعة: {{ $lecture->classroom->name ?? '—' }}</span>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p class="font-bold text-slate-800">{{ $lecture->title }}</p>
-                                        <span class="text-xs text-slate-400">المادة: {{ $lecture->subject->name ?? '—' }} | القاعة: {{ $lecture->classroom }}</span>
-                                    </div>
-                                </div>
+                                </a>
                             </td>
 
                             <td class="py-4 px-6 font-medium text-slate-700">

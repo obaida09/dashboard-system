@@ -32,8 +32,8 @@
             <p class="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">المركز الرئيسي</p>
             <ul class="space-y-1">
                 <li>
-                    <a href="{{ url('/dashboard') }}"
-                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->is('dashboard') ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25' : 'hover:bg-slate-800/70 hover:text-white' }}">
+                    <a href="{{ route('dashboard.index') }}"
+                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->routeIs('dashboard.index') ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25' : 'hover:bg-slate-800/70 hover:text-white' }}">
                         <i class="fa-solid fa-chart-line w-5 text-center"></i>
                         <span>لوحة الإحصائيات</span>
                     </a>
@@ -149,8 +149,8 @@
                     </a>
                 </li>
                 <li>
-                    <a href="#"
-                        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm hover:bg-slate-800/70 hover:text-white transition">
+                    <a href="{{ route('dashboard.reports.index') }}"
+                         class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition {{ request()->routeIs('dashboard.reports.*') ? 'bg-indigo-600 text-white' : 'hover:bg-slate-800/70 hover:text-white' }}">
                         <i class="fa-solid fa-file-export w-5 text-center text-teal-400"></i>
                         <span>تقارير الغيابات</span>
                     </a>

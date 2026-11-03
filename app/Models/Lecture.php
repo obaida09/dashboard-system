@@ -17,7 +17,7 @@ class Lecture extends Model
         'department_id',
         'stage_id',
         'teacher_name',
-        'classroom',
+        'classroom_id',
         'study_type',
         'grace_period_minutes',
         'status',

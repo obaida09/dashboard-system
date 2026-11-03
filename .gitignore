@@ -13,6 +13,7 @@
 /.zed
 /auth.json
 /node_modules
+/ai_engine
 /public/build
 /public/hot
 /public/storage

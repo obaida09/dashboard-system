@@ -1,56 +1,62 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Dashboard\StudentController;
 use App\Http\Controllers\Dashboard\DepartmentController;
 use App\Http\Controllers\Dashboard\StageController;
 use App\Http\Controllers\Dashboard\SubjectController;
-use App\Http\Controllers\Dashboard\StudentController;
-use App\Http\Controllers\Dashboard\FaceSampleController;
 use App\Http\Controllers\Dashboard\LectureController;
+use App\Http\Controllers\Dashboard\FaceSampleController;
 use App\Http\Controllers\Dashboard\ClassroomController;
+use App\Http\Controllers\Dashboard\DashboardController;
 
+// 1. التوجيه للصفحة الرئيسية (تحويلها للوحة التحكم مباشرة)
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->route('dashboard.index');
 });
 
+// 2. مسارات لوحة التحكم (محمية بتسجيل الدخول auth)
+Route::prefix('dashboard')
+    ->name('dashboard.')
+    ->middleware(['auth'])
+    ->group(function () {
+        
+        // الصفحة الرئيسية للإحصائيات
+        Route::get('/', [DashboardController::class, 'index'])->name('index');
 
-// مسارات لوحة التحكم (تكون مجمعة وتحت مسار يبدأ بـ dashboard)
-Route::prefix('dashboard')->name('dashboard.')->group(function () {
-    
-// توجيه الصفحة الرئيسية للداشبورد حالياً إلى صفحة الطلاب والإحصائيات
-    Route::get('/', [StudentController::class, 'index'])->name('index');
+        // تقارير الغيابات والإنذارات
+        Route::get('reports', [DashboardController::class, 'reports'])->name('reports.index');
 
-    // مسارات إدارة الأقسام العلمية
-    Route::resource('departments', DepartmentController::class);
-    Route::resource('stages', StageController::class);
-    // داخل مجموعة dashboard:
-    Route::resource('subjects', SubjectController::class);
-    // مسارات إدارة الطلاب الكاملة (CRUD)
-    Route::resource('students', StudentController::class);
+        // إدارة الطلاب
+        Route::resource('students', StudentController::class);
 
-    // داخل مجموعة dashboard:
-    Route::get('face-samples', [FaceSampleController::class, 'index'])->name('face-samples.index');
-    Route::get('face-samples/{faceSample}/image', [FaceSampleController::class, 'image'])->name('face-samples.image');
-    Route::post('face-samples/merge', [FaceSampleController::class, 'merge'])->name('face-samples.merge');
-    Route::delete('face-samples/{faceSample}', [FaceSampleController::class, 'destroy'])->name('face-samples.destroy');
+        // إدارة الأقسام العلمية
+        Route::resource('departments', DepartmentController::class);
 
-    // مسارات إدارة المحاضرات
-    Route::resource('lectures', LectureController::class)->except(['edit', 'update']);
-    Route::post('lectures/{lecture}/start', [LectureController::class, 'start'])->name('lectures.start');
-    Route::post('lectures/{lecture}/end', [LectureController::class, 'end'])->name('lectures.end');
-    Route::patch('lectures/{lecture}/attendances/{attendance}', [LectureController::class, 'updateAttendance'])->name('lectures.attendance.update');
+        // مسار جلب المراحل ديناميكياً للقسم (AJAX / Alpine)
+        Route::get('api/departments/{department}/stages', [StageController::class, 'getByDepartment'])->name('api.department.stages');
 
-    // 7. إدارة القاعات وكاميرات البث (تمت الإضافة)
-    Route::resource('classrooms', ClassroomController::class);
+        // إدارة المراحل والشعب
+        Route::resource('stages', StageController::class);
 
+        // إدارة المواد الدراسية
+        Route::resource('subjects', SubjectController::class);
 
+        // إدارة المحاضرات والحضور الحي
+        Route::resource('lectures', LectureController::class)->except(['edit', 'update']);
+        Route::post('lectures/{lecture}/start', [LectureController::class, 'start'])->name('lectures.start');
+        Route::post('lectures/{lecture}/end', [LectureController::class, 'end'])->name('lectures.end');
+        Route::patch('lectures/{lecture}/attendances/{attendance}', [LectureController::class, 'updateAttendance'])->name('lectures.attendance.update');
 
+        // معرض بصمات الوجوه والدمج
+        Route::get('face-samples', [FaceSampleController::class, 'index'])->name('face-samples.index');
+        Route::get('face-samples/{faceSample}/image', [FaceSampleController::class, 'image'])->name('face-samples.image');
+        Route::post('face-samples/merge', [FaceSampleController::class, 'merge'])->name('face-samples.merge');
+        Route::delete('face-samples/{faceSample}', [FaceSampleController::class, 'destroy'])->name('face-samples.destroy');
 
+        // إدارة القاعات وكاميرات البث
+        Route::resource('classrooms', ClassroomController::class);
+    });
 
-
-
-
-
-    // مسار API لجلب المراحل الدراسية بناءً على القسم المحدد (يُستخدم في واجهة المستخدم الديناميكية)
-    Route::get('api/departments/{department}/stages', [StageController::class, 'getByDepartment'])->name('api.department.stages');
-});
+// 3. مسارات المصادقة الافتراضية (تسجيل الدخول، الخروج، كلمة المرور)
+require __DIR__.'/auth.php';

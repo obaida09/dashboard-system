@@ -14,6 +14,9 @@ return new class extends Migration
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name');
+            $table->string('role')->default('rapporteur'); // admin, department_head, rapporteur, teacher
+            $table->unsignedBigInteger('department_id')->nullable(); // مقيد بقسيمه العلمي
+            $table->unsignedBigInteger('teacher_id')->nullable();
             $table->string('email')->unique();
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password');

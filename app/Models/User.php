@@ -22,6 +22,8 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'role',          // الدور (admin, department_head, rapporteur, teacher)
+        'department_id', // القسم التابع له
     ];
 
     /**
@@ -45,5 +47,32 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    // علاقة المستخدم بالقسم العلمي
+    public function department()
+    {
+        return $this->belongsTo(Department::class, 'department_id');
+    }
+
+    // دوال مساعدة للتحقق من الأدوار (Helpers)
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function isHead(): bool
+    {
+        return $this->role === 'department_head';
+    }
+
+    public function isRapporteur(): bool
+    {
+        return $this->role === 'rapporteur';
+    }
+
+    public function isTeacher(): bool
+    {
+        return $this->role === 'teacher';
     }
 }

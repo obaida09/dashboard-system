@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\Lecture;
 use App\Models\Attendance;
-use App\Models\Subject;
 use App\Models\Department;
+use App\Models\Lecture;
 use App\Models\Stage;
 use App\Models\Student;
+use App\Models\Subject;
 use Illuminate\Http\Request;
 
 class LectureController extends Controller
@@ -26,7 +26,7 @@ class LectureController extends Controller
                 },
                 'attendances as absent_count' => function ($q) {
                     $q->where('status', 'absent');
-                }
+                },
             ]);
 
         if ($request->filled('status')) {
@@ -46,10 +46,10 @@ class LectureController extends Controller
         $stages = Stage::where('is_active', true)->orderBy('level')->get();
 
         $stats = [
-            'total'     => Lecture::count(),
-            'running'   => Lecture::where('status', 'running')->count(),
+            'total' => Lecture::count(),
+            'running' => Lecture::where('status', 'running')->count(),
             'completed' => Lecture::where('status', 'completed')->count(),
-            'today'     => Lecture::whereDate('created_at', today())->count(),
+            'today' => Lecture::whereDate('created_at', today())->count(),
         ];
 
         return view('dashboard.lectures.index', compact('lectures', 'departments', 'stages', 'stats'));
@@ -61,6 +61,7 @@ class LectureController extends Controller
     public function create()
     {
         $subjects = Subject::with(['department', 'stage'])->where('is_active', true)->get();
+
         return view('dashboard.lectures.create', compact('subjects'));
     }
 
@@ -70,13 +71,13 @@ class LectureController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'subject_id'           => 'required|exists:subjects,id',
-            'title'                => 'nullable|string|max:255',
-            'classroom_id'         => 'required|string|max:100|exists:classrooms,id',
-            'study_type'           => 'required|in:morning,evening',
+            'subject_id' => 'required|exists:subjects,id',
+            'title' => 'nullable|string|max:255',
+            'classroom_id' => 'required|string|max:100|exists:classrooms,id',
+            'study_type' => 'required|in:morning,evening',
             'grace_period_minutes' => 'required|integer|min:0|max:60',
-            'start_now'            => 'nullable|boolean',
-            'notes'                => 'nullable|string|max:1000',
+            'start_now' => 'nullable|boolean',
+            'notes' => 'nullable|string|max:1000',
         ]);
 
         $subject = Subject::findOrFail($validated['subject_id']);
@@ -91,17 +92,17 @@ class LectureController extends Controller
         }
 
         $lecture = Lecture::create([
-            'title'                => $validated['title'] ?: 'محاضرة ' . $subject->name,
-            'subject_id'           => $subject->id,
-            'department_id'        => $subject->department_id,
-            'stage_id'             => $subject->stage_id,
-            'teacher_name'         => $subject->teacher_name,
-            'classroom_id'         => $validated['classroom_id'],
-            'study_type'           => $validated['study_type'],
+            'title' => $validated['title'] ?: 'محاضرة '.$subject->name,
+            'subject_id' => $subject->id,
+            'department_id' => $subject->department_id,
+            'stage_id' => $subject->stage_id,
+            'teacher_name' => $subject->teacher_name,
+            'classroom_id' => $validated['classroom_id'],
+            'study_type' => $validated['study_type'],
             'grace_period_minutes' => $validated['grace_period_minutes'],
-            'status'               => $startNow ? 'running' : 'scheduled',
-            'started_at'           => $startNow ? now() : null,
-            'notes'                => 'nullable|string|max:1000', // جعله اختياري تماماً
+            'status' => $startNow ? 'running' : 'scheduled',
+            'started_at' => $startNow ? now() : null,
+            'notes' => 'nullable|string|max:1000', // جعله اختياري تماماً
         ]);
 
         // جلب جميع طلاب نفس القسم والمرحلة وإدراجهم في الكشف مبدئياً كـ "غائب"
@@ -115,13 +116,17 @@ class LectureController extends Controller
                 'lecture_id' => $lecture->id,
                 'student_id' => $student->id,
             ], [
-                'status'      => 'absent',
+                'status' => 'absent',
                 'recorded_by' => 'system',
             ]);
         }
+        // بعد إنشاء المحاضرة وتسجيل الكشف المبدئي للطلاب في دالة store:
+        if ($startNow) {
+            $this->startAiEngineIfNotRunning(); // <-- استدعاء المحرك هنا عند البدء الفوري
+        }
 
         return redirect()->route('dashboard.lectures.show', $lecture->id)
-            ->with('success', $startNow ? 'تم بدء المحاضرة وتفعيل الرصد الحي للكاميرا!' : 'تم جدولة المحاضرة وتجهيز كشف الطلاب بنجاح.');
+            ->with('success', $startNow ? 'تم بدء المحاضرة وتشغيل كاميرا الذكاء الاصطناعي!' : 'تم جدولة المحاضرة بنجاح.');
     }
 
     /**
@@ -129,25 +134,30 @@ class LectureController extends Controller
      */
     public function show(Request $request, Lecture $lecture)
     {
-        $lecture->load(['subject', 'department', 'stage']);
+        // إذا كانت المحاضرة جارية حالياً، نتأكد أن محرك البايثون يعمل في الخلفية
+        if ($lecture->status === 'running') {
+            $this->startAiEngineIfNotRunning();
+        }
+
+        $lecture->load(['subject', 'department', 'stage', 'classroom', 'attendances.student']);
 
         // مزامنة أي طالب جديد التقطته الكاميرا حديثاً ليظهر في الكشف
         $newStudents = Student::where(function ($q) use ($lecture) {
-                $q->where('department_id', $lecture->department_id)
-                  ->where('stage_id', $lecture->stage_id);
-            })
+            $q->where('department_id', $lecture->department_id)
+                ->where('stage_id', $lecture->stage_id);
+        })
             ->orWhere('is_default', true)
             ->pluck('id');
 
         foreach ($newStudents as $sid) {
             // لا نضيف الأسماء الافتراضية إلا إذا رصدتها الكاميرا في هذه المحاضرة، أو نضيف طلاب المرحلة الرسميين
             $studentObj = Student::find($sid);
-            if ($studentObj && !$studentObj->is_default) {
+            if ($studentObj && ! $studentObj->is_default) {
                 Attendance::firstOrCreate([
                     'lecture_id' => $lecture->id,
                     'student_id' => $sid,
                 ], [
-                    'status'      => 'absent',
+                    'status' => 'absent',
                     'recorded_by' => 'system',
                 ]);
             }
@@ -163,7 +173,7 @@ class LectureController extends Controller
             $search = $request->search;
             $query->whereHas('student', function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('university_id', 'like', "%{$search}%");
+                    ->orWhere('university_id', 'like', "%{$search}%");
             });
         }
 
@@ -171,13 +181,14 @@ class LectureController extends Controller
             ->get();
 
         $rosterStats = [
-            'total'      => $lecture->attendances()->count(),
-            'present'    => $lecture->attendances()->where('status', 'present')->count(),
-            'late'       => $lecture->attendances()->where('status', 'late')->count(),
-            'absent'     => $lecture->attendances()->where('status', 'absent')->count(),
-            'excused'    => $lecture->attendances()->where('status', 'excused')->count(),
+            'total' => $lecture->attendances()->count(),
+            'present' => $lecture->attendances()->where('status', 'present')->count(),
+            'late' => $lecture->attendances()->where('status', 'late')->count(),
+            'absent' => $lecture->attendances()->where('status', 'absent')->count(),
+            'excused' => $lecture->attendances()->where('status', 'excused')->count(),
             'left_early' => $lecture->attendances()->where('status', 'left_early')->count(),
         ];
+        
 
         return view('dashboard.lectures.show', compact('lecture', 'attendances', 'rosterStats'));
     }
@@ -187,15 +198,19 @@ class LectureController extends Controller
      */
     public function start(Lecture $lecture)
     {
+        // إغلاق أي محاضرة أخرى جارية في نفس القاعة
         Lecture::where('status', 'running')
-            ->where('classroom', $lecture->classroom)
+            ->where('classroom_id', $lecture->classroom_id)
             ->update(['status' => 'completed', 'ended_at' => now()]);
 
         $lecture->update([
-            'status'     => 'running',
+            'status' => 'running',
             'started_at' => $lecture->started_at ?? now(),
-            'ended_at'   => null,
+            'ended_at' => null,
         ]);
+
+        // <-- تشغيل محرك البايثون فور تحويل المحاضرة إلى جارية
+        $this->startAiEngineIfNotRunning();
 
         return redirect()->route('dashboard.lectures.show', $lecture->id)
             ->with('success', 'بدأت المحاضرة الآن! الكاميرا تقوم برصد وتسجيل الطلاب تلقائياً.');
@@ -207,7 +222,7 @@ class LectureController extends Controller
     public function end(Lecture $lecture)
     {
         $lecture->update([
-            'status'   => 'completed',
+            'status' => 'completed',
             'ended_at' => now(),
         ]);
 
@@ -225,12 +240,12 @@ class LectureController extends Controller
         ]);
 
         $attendance->update([
-            'status'        => $request->status,
-            'recorded_by'   => 'manual',
+            'status' => $request->status,
+            'recorded_by' => 'manual',
             'first_seen_at' => in_array($request->status, ['present', 'late']) ? ($attendance->first_seen_at ?? now()) : $attendance->first_seen_at,
         ]);
 
-        return redirect()->back()->with('success', 'تم تحديث حالة الطالب (' . ($attendance->student->name ?? '') . ') يدوياً.');
+        return redirect()->back()->with('success', 'تم تحديث حالة الطالب ('.($attendance->student->name ?? '').') يدوياً.');
     }
 
     /**
@@ -239,7 +254,37 @@ class LectureController extends Controller
     public function destroy(Lecture $lecture)
     {
         $lecture->delete();
+
         return redirect()->route('dashboard.lectures.index')
             ->with('success', 'تم حذف المحاضرة وسجل حضورها.');
+    }
+
+    protected function startAiEngineIfNotRunning(): void
+    {
+        // 1. فحص هل سيرفر البث يعمل مسبقاً على المنفذ 8765؟
+        $connection = @fsockopen('127.0.0.1', 8765, $errno, $errstr, 0.3);
+        if (is_resource($connection)) {
+            fclose($connection);
+            return;
+        }
+
+        // 2. استخدام مسار بايثون الفعلي على جهازك
+        $pythonExe = 'C:\Users\LENOVO\AppData\Local\Programs\Python\Python314\python.exe';
+        if (!file_exists($pythonExe)) {
+            $pythonExe = 'python';
+        }
+
+        $workDir = base_path('ai_engine');
+        $logPath = storage_path('logs/ai_engine.log');
+
+        // 3. تشغيل السكربت في الخلفية دون تجميد المتصفح
+        $cmd = sprintf(
+            'cd /d "%s" && start /B "" "%s" main.py > "%s" 2>&1',
+            $workDir,
+            $pythonExe,
+            $logPath
+        );
+
+        pclose(popen($cmd, 'r'));
     }
 }
