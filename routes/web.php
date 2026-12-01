@@ -56,7 +56,17 @@ Route::prefix('dashboard')
 
         // إدارة القاعات وكاميرات البث
         Route::resource('classrooms', ClassroomController::class);
-    });
+
+        Route::get('lectures/{lecture}/live-updates', [LectureController::class, 'liveUpdates'])->name('lectures.live-updates');
+    
+    
+        Route::post('/ai-engine/kill-python', [LectureController::class, 'killPythonProcesses'])
+        ->name('ai.kill-python');
+
+        Route::get('/ai-stream/status', [LectureController::class, 'streamStatus'])
+        ->name('ai.stream.status');
+    
+        });
 
 // 3. مسارات المصادقة الافتراضية (تسجيل الدخول، الخروج، كلمة المرور)
 require __DIR__.'/auth.php';

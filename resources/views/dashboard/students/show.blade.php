@@ -103,7 +103,7 @@
                             <!-- صورة الوجه -->
                             <div class="relative h-36 bg-black overflow-hidden">
                                 <img src="{{ route('dashboard.face-samples.image', $sample->id) }}"
-                                     alt="Face #{{ $sample->id }}"
+                                     alt="Face #{{ $sample}}"
                                      class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
 
                                 <!-- شارة مستوى المسافة -->

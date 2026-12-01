@@ -34,7 +34,7 @@ class FaceSampleController extends Controller
             $search = $request->search;
             $query->whereHas('student', function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('university_id', 'like', "%{$search}%");
+                    ->orWhere('university_id', 'like', "%{$search}%");
             });
         }
 
@@ -42,10 +42,10 @@ class FaceSampleController extends Controller
         $students = Student::orderBy('name')->get(['id', 'name', 'is_default']);
 
         $stats = [
-            'total'  => FaceSample::count(),
-            'near'   => FaceSample::where('level', 'near')->count(),
+            'total' => FaceSample::count(),
+            'near' => FaceSample::where('level', 'near')->count(),
             'medium' => FaceSample::where('level', 'medium')->count(),
-            'far'    => FaceSample::where('level', 'far')->count(),
+            'far' => FaceSample::where('level', 'far')->count(),
         ];
 
         return view('dashboard.face_samples.index', compact('samples', 'students', 'stats'));
@@ -56,28 +56,61 @@ class FaceSampleController extends Controller
      */
     public function image(FaceSample $faceSample)
     {
-        // المسارات المحتملة لمجلد data الخاص ببايثون
-        $possibleBasePaths = [
-            env('PYTHON_DATA_DIR', 'C:/python folder/student_clude/data'),
-            base_path('data'),
-            database_path('data'),
-            storage_path('app/public'),
-        ];
+        $rawPath = trim((string) ($faceSample->image_path ?? $faceSample->img_path ?? ''));
+        $filename = $rawPath !== '' ? basename(str_replace('\\', '/', $rawPath)) : '';
+        $cleanRel = $rawPath !== '' ? ltrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $rawPath), DIRECTORY_SEPARATOR) : '';
 
-        foreach ($possibleBasePaths as $basePath) {
-            $fullPath = rtrim($basePath, '/\\') . DIRECTORY_SEPARATOR . ltrim($faceSample->image_path, '/\\');
-            if (File::exists($fullPath)) {
-                return response()->file($fullPath);
+        $candidates = [];
+
+        // 1. الأولوية الأولى: الاستدعاء المباشر بالـ student_id واسم الملف من public/faces/{id}/images
+        $publicFacesBase = realpath(public_path('faces'));
+        if ($publicFacesBase !== false && $faceSample->student_id && $filename !== '') {
+            $candidates[] = [
+                'base' => $publicFacesBase,
+                'file' => $publicFacesBase
+                    .DIRECTORY_SEPARATOR.$faceSample->student_id
+                    .DIRECTORY_SEPARATOR.'images'
+                    .DIRECTORY_SEPARATOR.$filename,
+            ];
+        }
+
+        // 2. الأولوية الثانية: المسار النسبي المخزن في القاعدة داخل public ثم المسارات القديمة كاحتياط
+        if ($cleanRel !== '') {
+            $fallbackBases = [
+                public_path(),
+                base_path('ai_engine'.DIRECTORY_SEPARATOR.'data'),
+                storage_path('app/public'),
+            ];
+
+            foreach ($fallbackBases as $basePath) {
+                $realBase = realpath($basePath);
+                if ($realBase !== false) {
+                    $candidates[] = [
+                        'base' => $realBase,
+                        'file' => $realBase.DIRECTORY_SEPARATOR.$cleanRel,
+                    ];
+                }
+            }
+        }
+
+        foreach ($candidates as $item) {
+            $basePrefix = rtrim($item['base'], DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+            $realFile = realpath($item['file']);
+
+            if ($realFile !== false && str_starts_with($realFile, $basePrefix) && File::isFile($realFile)) {
+                return response()->file($realFile, [
+                    'Cache-Control' => 'public, max-age=86400',
+                ]);
             }
         }
 
         // في حال عدم وجود ملف الصورة محلياً، نرجع أيقونة SVG أنيقة بديلة
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
-            <rect width="200" height="200" fill="#1e293b"/>
-            <circle cx="100" cy="80" r="35" fill="#475569"/>
-            <path d="M40 180 C40 135 160 135 160 180" fill="#475569"/>
-            <text x="100" y="192" font-family="sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">' . e($faceSample->level) . ' (' . $faceSample->face_width . 'px)</text>
-        </svg>';
+        <rect width="200" height="200" fill="#1e293b"/>
+        <circle cx="100" cy="80" r="35" fill="#475569"/>
+        <path d="M40 180 C40 135 160 135 160 180" fill="#475569"/>
+        <text x="100" y="192" font-family="sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">'.e($faceSample->level).' ('.(int) $faceSample->face_width.'px)</text>
+    </svg>';
 
         return response($svg, 200)->header('Content-Type', 'image/svg+xml');
     }
@@ -115,8 +148,8 @@ class FaceSampleController extends Controller
     public function destroy(FaceSample $faceSample)
     {
         // محاولة حذف الصورة الفعلية من القرص إن وجدت
-        $basePath = env('PYTHON_DATA_DIR', 'C:/python folder/student_clude/data');
-        $fullPath = rtrim($basePath, '/\\') . DIRECTORY_SEPARATOR . ltrim($faceSample->image_path, '/\\');
+        $basePath = env('PYTHON_DATA_DIR', 'C:\laravel Projects\dashboard-system\ai_engine');
+        $fullPath = rtrim($basePath, '/\\').DIRECTORY_SEPARATOR.ltrim($faceSample->image_path, '/\\');
         if (File::exists($fullPath)) {
             File::delete($fullPath);
         }

@@ -5,6 +5,7 @@
 @section('breadcrumb', 'المحاضرات')
 
 @section('content')
+
 <div class="space-y-6">
 
     <!-- بطاقات الإحصائيات -->
