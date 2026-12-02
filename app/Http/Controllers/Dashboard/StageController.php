@@ -3,171 +3,241 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
-use App\Models\Stage;
 use App\Models\Department;
+use App\Models\Lecture;
+use App\Models\Stage;
+use App\Models\Student;
+use App\Models\Subject;
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class StageController extends Controller
 {
     /**
-     * عرض جميع المراحل الدراسية مع عدد الطلاب في كل مرحلة
+     * عرض المراحل الدراسية (مع عزل القسم لغير مدير النظام)
      */
     public function index(Request $request)
     {
-        $query = Stage::with('department')->withCount('students');
+        $user = auth()->user();
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('group_name', 'like', "%{$search}%");
-            });
-        }
+        $query = Stage::with('department')->orderBy('level');
 
-        if ($request->filled('department_id')) {
+        if (! $user->isAdmin()) {
+            $query->where('department_id', $user->department_id);
+        } elseif ($request->filled('department_id')) {
             $query->where('department_id', $request->department_id);
         }
 
-        if ($request->filled('level')) {
-            $query->where('level', $request->level);
+        if ($request->filled('search')) {
+            $search = trim($request->search);
+            $query->where('name', 'like', "%{$search}%");
         }
 
-        $stages = $query->orderBy('level')->latest()->paginate(10)->withQueryString();
-        $departments = Department::where('is_active', true)->orderBy('name')->get();
+        $stages = $query->paginate(15)->withQueryString();
 
-        $stats = [
-            'total'    => Stage::count(),
-            'active'   => Stage::where('is_active', true)->count(),
-            'students' => \App\Models\Student::whereNotNull('stage_id')->count(),
-        ];
+        $departments = $user->isAdmin()
+            ? Department::where('is_active', true)->orderBy('name')->get()
+            : Department::where('id', $user->department_id)->get();
 
-        return view('dashboard.stages.index', compact('stages', 'departments', 'stats'));
+        return view('dashboard.stages.index', compact('stages', 'departments'));
     }
 
     /**
-     * صفحة إنشاء مرحلة جديدة
+     * صفحة إضافة مرحلة جديدة
      */
     public function create()
     {
-        $departments = Department::where('is_active', true)->orderBy('name')->get();
+        $user = auth()->user();
+
+        $departments = $user->isAdmin()
+            ? Department::where('is_active', true)->orderBy('name')->get()
+            : Department::where('id', $user->department_id)->get();
+
         return view('dashboard.stages.create', compact('departments'));
     }
 
     /**
-     * حفظ المرحلة في قاعدة البيانات
+     * حفظ مرحلة جديدة مع فرض القسم إجبارياً لغير المدير
      */
     public function store(Request $request)
     {
+        $user = auth()->user();
+
         $validated = $request->validate([
-            'name'          => 'required|string|max:255',
-            'level'         => 'required|integer|min:1|max:6',
-            'group_name'    => 'nullable|string|max:100',
-            'department_id' => 'nullable|exists:departments,id',
-            'academic_year' => 'nullable|string|max:50',
+            'name' => 'required|string|max:255',
+            'level' => 'nullable|integer|min:1|max:10',
+            'department_id' => 'required|exists:departments,id',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        $validated['is_active'] = $request->has('is_active');
+        $departmentId = $user->isAdmin()
+            ? (int) $validated['department_id']
+            : (int) $user->department_id;
 
-        Stage::create($validated);
+        Stage::create([
+            'name' => $validated['name'],
+            'level' => $validated['level'] ?? 1,
+            'department_id' => $departmentId,
+            'is_active' => $request->boolean('is_active', true),
+        ]);
 
         return redirect()->route('dashboard.stages.index')
-            ->with('success', 'تمت إضافة المرحلة الدراسية بنجاح.');
+            ->with('success', 'تم إضافة المرحلة الدراسية بنجاح.');
     }
 
     /**
-     * عرض تفاصيل المرحلة مع قائمة الطلاب المسجلين فيها
+     * عرض تفاصيل مرحلة محددة
      */
-    public function show(Request $request, Stage $stage)
+    public function show(Stage $stage)
     {
+        $this->authorizeStageAccess($stage);
         $stage->load('department');
 
-        $query = $stage->students()->with('department');
-
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('university_id', 'like', "%{$search}%");
-            });
-        }
-
-        if ($request->filled('study_type')) {
-            $query->where('study_type', $request->study_type);
-        }
-
-        $students = $query->latest()->paginate(10)->withQueryString();
-
-        $stageStats = [
-            'total'    => $stage->students()->count(),
-            'verified' => $stage->students()->where('is_default', false)->count(),
-            'default'  => $stage->students()->where('is_default', true)->count(),
-        ];
-
-        return view('dashboard.stages.show', compact('stage', 'students', 'stageStats'));
+        return view('dashboard.stages.show', compact('stage'));
     }
 
     /**
-     * صفحة تعديل المرحلة
+     * صفحة تعديل مرحلة
      */
     public function edit(Stage $stage)
     {
-        $departments = Department::where('is_active', true)->orderBy('name')->get();
+        $this->authorizeStageAccess($stage);
+        $user = auth()->user();
+
+        $departments = $user->isAdmin()
+            ? Department::where('is_active', true)->orderBy('name')->get()
+            : Department::where('id', $user->department_id)->get();
+
         return view('dashboard.stages.edit', compact('stage', 'departments'));
     }
 
     /**
-     * تحديث بيانات المرحلة
+     * تحديث بيانات المرحلة مع منع نقلها لقسم آخر من قِبل غير المدير
      */
     public function update(Request $request, Stage $stage)
     {
+        $this->authorizeStageAccess($stage);
+        $user = auth()->user();
+
         $validated = $request->validate([
-            'name'          => 'required|string|max:255',
-            'level'         => 'required|integer|min:1|max:6',
-            'group_name'    => 'nullable|string|max:100',
-            'department_id' => 'nullable|exists:departments,id',
-            'academic_year' => 'nullable|string|max:50',
+            'name' => 'required|string|max:255',
+            'level' => 'nullable|integer|min:1|max:10',
+            'department_id' => 'required|exists:departments,id',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        $validated['is_active'] = $request->has('is_active');
+        $departmentId = $user->isAdmin()
+            ? (int) $validated['department_id']
+            : (int) $user->department_id;
 
-        $stage->update($validated);
+        $stage->update([
+            'name' => $validated['name'],
+            'level' => $validated['level'] ?? $stage->level,
+            'department_id' => $departmentId,
+            'is_active' => $request->boolean('is_active', true),
+        ]);
 
         return redirect()->route('dashboard.stages.index')
-            ->with('success', 'تم تحديث بيانات المرحلة الدراسية بنجاح.');
+            ->with('success', 'تم تحديث بيانات المرحلة بنجاح.');
     }
 
     /**
-     * حذف المرحلة الدراسية
+     * حذف المرحلة (AJAX Delete + عزل القسم + فحص الترابط)
      */
-    public function destroy(Stage $stage)
+    public function destroy(Request $request, $stage)
     {
-        if ($stage->students()->count() > 0) {
-            return redirect()->route('dashboard.stages.index')
-                ->withErrors(['لا يمكن حذف هذه المرحلة لوجود طلاب مسجلين فيها حالياً.']);
+        try {
+            $model = $stage instanceof Stage ? $stage : Stage::find($stage);
+
+            if (! $model) {
+                $msg = 'المرحلة غير موجودة أو تم حذفها مسبقاً.';
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 404)
+                    : back()->with('error', $msg);
+            }
+
+            if (! $this->canAccessDepartment(auth()->user(), $model->department_id)) {
+                $msg = 'لا يمكنك حذف مرحلة تابعة لقسم آخر.';
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 403)
+                    : back()->with('error', $msg);
+            }
+
+            $studentsCount = Student::where('stage_id', $model->id)->count();
+            $lecturesCount = Lecture::where('stage_id', $model->id)->count();
+            $subjectsCount = Schema::hasColumn('subjects', 'stage_id')
+                ? Subject::where('stage_id', $model->id)->count()
+                : 0;
+
+            if ($studentsCount > 0 || $lecturesCount > 0 || $subjectsCount > 0) {
+                $reasons = [];
+                if ($studentsCount > 0) $reasons[] = "{$studentsCount} طالب";
+                if ($subjectsCount > 0) $reasons[] = "{$subjectsCount} مادة";
+                if ($lecturesCount > 0) $reasons[] = "{$lecturesCount} محاضرة";
+
+                $msg = "لا يمكن حذف «{$model->name}» لارتباطها بـ: " . implode('، ', $reasons) . '.';
+
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 422)
+                    : back()->with('error', $msg);
+            }
+
+            $name = $model->name;
+            $id = $model->id;
+            $model->delete();
+
+            $msg = "تم حذف «{$name}» بنجاح.";
+            return $request->expectsJson()
+                ? response()->json(['success' => true, 'message' => $msg, 'deleted_id' => (int) $id])
+                : back()->with('success', $msg);
+        } catch (\Throwable $e) {
+            $msg = config('app.debug')
+                ? 'خطأ: ' . $e->getMessage()
+                : 'تعذر حذف المرحلة، حاول مجدداً.';
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 500)
+                : back()->with('error', $msg);
+        }
+    }
+
+    /**
+     * جلب مراحل قسم معين ديناميكياً عبر AJAX/Alpine مع فحص صلاحية القسم
+     */
+    public function getByDepartment(Department $department)
+    {
+        $user = auth()->user();
+
+        if (! $user->isAdmin() && ! $user->isOperator() && (int) $department->id !== (int) $user->department_id) {
+            return response()->json(['message' => 'غير مصرح بالوصول لمراحل هذا القسم.'], 403);
         }
 
-        $stage->delete();
-
-        return redirect()->route('dashboard.stages.index')
-            ->with('success', 'تم حذف المرحلة الدراسية بنجاح.');
-    }
-
-
-    /**
-     * إرجاع المراحل الخاصة بقسم معين بصيغة JSON لاستخدامها في التحديث الديناميكي
-     */
-    public function getByDepartment(\App\Models\Department $department)
-    {
-        // جلب المراحل الخاصة بهذا القسم + المراحل العامة (التي department_id فيها فارغ)
-        $stages = \App\Models\Stage::where('is_active', true)
-            ->where(function ($q) use ($department) {
-                $q->where('department_id', $department->id)
-                  ->orWhereNull('department_id');
-            })
-            .orderBy('level')
-            ->get(['id', 'name', 'group_name', 'level']);
+        $stages = Stage::where('department_id', $department->id)
+            ->where('is_active', true)
+            ->orderBy('level')
+            ->get(['id', 'name', 'level']);
 
         return response()->json($stages);
     }
 
+    // =========================================================================
+    // دوال مساعدة للعزل البرمجي
+    // =========================================================================
+
+    protected function canAccessDepartment(User $user, ?int $departmentId): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $departmentId !== null && (int) $departmentId === (int) $user->department_id;
+    }
+
+    protected function authorizeStageAccess(Stage $stage): void
+    {
+        if (! $this->canAccessDepartment(auth()->user(), $stage->department_id)) {
+            abort(403, 'هذه المرحلة تتبع قسماً آخر ولا تملك صلاحية الوصول إليها.');
+        }
+    }
 }

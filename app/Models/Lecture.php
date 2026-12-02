@@ -13,6 +13,7 @@ class Lecture extends Model
 
     protected $fillable = [
         'title',
+        'user_id',
         'subject_id',
         'department_id',
         'stage_id',
@@ -28,8 +29,13 @@ class Lecture extends Model
 
     protected $casts = [
         'started_at' => 'datetime',
-        'ended_at'   => 'datetime',
+        'ended_at' => 'datetime',
     ];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
 
     public function subject()
     {

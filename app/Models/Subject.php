@@ -21,11 +21,18 @@ class Subject extends Model
         'study_type',
         'units',
         'is_active',
+        'teacher_name',
+        'teacher_id',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    public function teachers()
+    {
+        return $this->belongsToMany(User::class, 'subject_user')->withTimestamps();
+    }
 
     // العلاقة: المادة تتبع لقسم علمي
     public function department()

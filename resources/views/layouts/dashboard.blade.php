@@ -8,6 +8,7 @@
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+
     <!-- Alpine.js للتفاعلية والقوائم المنسدلة -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <!-- FontAwesome Icons -->
@@ -23,6 +24,7 @@
         .sidebar-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
     </style>
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/smooth-actions.css') }}">
 </head>
 <body class="bg-slate-100 text-slate-800 antialiased selection:bg-indigo-600 selection:text-white" x-data="{ sidebarOpen: false }">
 
@@ -39,7 +41,7 @@
 
             <!-- 3. المحتوى المتغير لكل صفحة (Main Content) -->
             <main class="w-full flex-grow p-6 lg:p-8">
-                <!-- رسائل التنبيه النجاح / الخطأ -->
+                <!-- رسالة النجاح -->
                 @if(session('success'))
                     <div x-data="{ show: true }" x-show="show" class="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-between shadow-sm">
                         <div class="flex items-center gap-3">
@@ -52,6 +54,33 @@
                     </div>
                 @endif
 
+                <!-- رسالة الخطأ -->
+                @if(session('error'))
+                    <div x-data="{ show: true }" x-show="show" class="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-center justify-between shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-circle-exclamation text-rose-600 text-xl"></i>
+                            <span class="font-medium">{{ session('error') }}</span>
+                        </div>
+                        <button @click="show = false" class="text-rose-600 hover:text-rose-900">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                @endif
+
+                <!-- رسالة المعلومات -->
+                @if(session('info'))
+                    <div x-data="{ show: true }" x-show="show" class="mb-6 p-4 rounded-xl bg-sky-50 border border-sky-200 text-sky-800 flex items-center justify-between shadow-sm">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-circle-info text-sky-600 text-xl"></i>
+                            <span class="font-medium">{{ session('info') }}</span>
+                        </div>
+                        <button @click="show = false" class="text-sky-600 hover:text-sky-900">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                @endif
+
+                <!-- أخطاء التحقق من المدخلات -->
                 @if($errors->any())
                     <div class="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 shadow-sm">
                         <div class="flex items-center gap-2 font-bold mb-2">
@@ -77,5 +106,6 @@
     </div>
 
     @stack('scripts')
+    <script src="{{ asset('js/smooth-actions.js') }}" defer></script>
 </body>
 </html>

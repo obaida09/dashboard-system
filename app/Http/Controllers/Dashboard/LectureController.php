@@ -10,19 +10,26 @@ use App\Models\Lecture;
 use App\Models\Stage;
 use App\Models\Student;
 use App\Models\Subject;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
 class LectureController extends Controller
 {
     /**
-     * عرض سجل المحاضرات والجلسات النشطة
+     * عرض سجل المحاضرات والجلسات النشطة (مع العزل حسب الصلاحية والقسم والمواد)
      */
     public function index(Request $request)
     {
-        $query = Lecture::with(['subject', 'department', 'stage'])
+        $user = auth()->user();
+
+        $baseQuery = $this->scopeLecturesForUser(Lecture::query(), $user);
+
+        $query = (clone $baseQuery)
+            ->with(['subject', 'department', 'stage'])
             ->withCount([
                 'attendances as total_students',
                 'attendances as present_count' => function ($q) {
@@ -37,7 +44,7 @@ class LectureController extends Controller
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('department_id')) {
+        if ($user->isAdmin() && $request->filled('department_id')) {
             $query->where('department_id', $request->department_id);
         }
 
@@ -46,14 +53,23 @@ class LectureController extends Controller
         }
 
         $lectures = $query->latest()->paginate(10)->withQueryString();
-        $departments = Department::where('is_active', true)->get();
-        $stages = Stage::where('is_active', true)->orderBy('level')->get();
+
+        $departmentsQuery = Department::where('is_active', true);
+        $stagesQuery = Stage::where('is_active', true)->orderBy('level');
+
+        if (! $user->isAdmin() && $user->department_id) {
+            $departmentsQuery->where('id', $user->department_id);
+            $stagesQuery->where('department_id', $user->department_id);
+        }
+
+        $departments = $departmentsQuery->get();
+        $stages = $stagesQuery->get();
 
         $stats = [
-            'total' => Lecture::count(),
-            'running' => Lecture::where('status', 'running')->count(),
-            'completed' => Lecture::where('status', 'completed')->count(),
-            'today' => Lecture::whereDate('created_at', today())->count(),
+            'total' => (clone $baseQuery)->count(),
+            'running' => (clone $baseQuery)->where('status', 'running')->count(),
+            'completed' => (clone $baseQuery)->where('status', 'completed')->count(),
+            'today' => (clone $baseQuery)->whereDate('created_at', today())->count(),
         ];
 
         return view('dashboard.lectures.index', compact('lectures', 'departments', 'stages', 'stats'));
@@ -66,15 +82,19 @@ class LectureController extends Controller
     {
         $user = auth()->user();
 
-        // تقييد الأقسام والمواد حسب صلاحية المستخدم (الأدمن يرى الكل، والمقرر/التدريسي يرى قسمه)
         $departmentsQuery = Department::where('is_active', true);
-        $stagesQuery = Stage::query();
+        $stagesQuery = Stage::where('is_active', true);
         $subjectsQuery = Subject::where('is_active', true);
 
-        if ($user->department_id && ! $user->isAdmin()) {
+        if (! $user->isAdmin() && $user->department_id) {
             $departmentsQuery->where('id', $user->department_id);
             $stagesQuery->where('department_id', $user->department_id);
             $subjectsQuery->where('department_id', $user->department_id);
+        }
+
+        // التدريسي يرى المواد المسندة إليه فقط عند إنشاء محاضرة
+        if ($user->isTeacher() && ! $user->isCoordinator() && ! $user->isAdmin()) {
+            $subjectsQuery->whereIn('id', $user->subjects()->pluck('subjects.id'));
         }
 
         $departments = $departmentsQuery->get();
@@ -90,6 +110,8 @@ class LectureController extends Controller
      */
     public function store(Request $request)
     {
+        $user = auth()->user();
+
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'department_id' => 'required|exists:departments,id',
@@ -100,6 +122,35 @@ class LectureController extends Controller
             'grace_period_minutes' => 'required|integer|min:1|max:120',
             'start_now' => 'nullable|boolean',
         ]);
+
+        // فرض القسم إجبارياً لغير مدير النظام لمنع التلاعب بالطلب
+        $departmentId = $user->isAdmin()
+            ? (int) $validated['department_id']
+            : (int) $user->department_id;
+
+        if (! $user->isAdmin()) {
+            $subjectBelongsToDept = Subject::where('id', $validated['subject_id'])
+                ->where('department_id', $departmentId)
+                ->exists();
+
+            if (! $subjectBelongsToDept) {
+                return back()->withInput()->withErrors([
+                    'subject_id' => 'المادة المختارة لا تنتمي إلى قسمك.',
+                ]);
+            }
+
+            if ($user->isTeacher() && ! $user->isCoordinator()) {
+                $teachesSubject = $user->subjects()
+                    ->where('subjects.id', $validated['subject_id'])
+                    ->exists();
+
+                if (! $teachesSubject) {
+                    return back()->withInput()->withErrors([
+                        'subject_id' => 'لا يمكنك فتح محاضرة لمادة غير مسندة إليك.',
+                    ]);
+                }
+            }
+        }
 
         $startNow = $request->boolean('start_now');
 
@@ -114,18 +165,19 @@ class LectureController extends Controller
 
         $lecture = Lecture::create([
             'title' => $validated['title'],
-            'department_id' => $validated['department_id'],
+            'department_id' => $departmentId,
             'stage_id' => $validated['stage_id'],
             'subject_id' => $validated['subject_id'],
             'classroom_id' => $validated['classroom_id'],
             'classroom' => $classroom?->name,
-            'teacher_name' => $validated['teacher_name'] ?? auth()->user()->name,
+            'user_id' => $user->id,
+            'teacher_name' => $validated['teacher_name'] ?: $user->name,
             'grace_period_minutes' => $validated['grace_period_minutes'],
             'status' => $startNow ? 'running' : 'scheduled',
             'started_at' => $startNow ? now() : null,
         ]);
 
-        // الخطوة الجوهرية: جلب جميع طلاب هذا القسم وهذه المرحلة وتسجيلهم "غائب" مبدئياً
+        // جلب جميع طلاب هذا القسم وهذه المرحلة وتسجيلهم "غائب" مبدئياً
         $this->syncStageStudentsAttendance($lecture);
 
         if ($startNow) {
@@ -141,6 +193,8 @@ class LectureController extends Controller
      */
     public function show(Request $request, Lecture $lecture)
     {
+        $this->authorizeLectureAccess($lecture);
+
         // إذا كانت المحاضرة جارية حالياً، نتأكد أن محرك البايثون يعمل في الخلفية
         if ($lecture->status === 'running' && ! $request->ajax()) {
             $this->startAiEngineIfNotRunning();
@@ -148,26 +202,20 @@ class LectureController extends Controller
 
         $lecture->load(['subject', 'department', 'stage', 'classroom', 'attendances.student']);
 
-        // مزامنة أي طالب جديد التقطته الكاميرا حديثاً ليظهر في الكشف
-        $newStudents = Student::where(function ($q) use ($lecture) {
-            $q->where('department_id', $lecture->department_id)
-                ->where('stage_id', $lecture->stage_id);
-        })
-            ->orWhere('is_default', true)
+        // مزامنة طلاب المرحلة الرسميين (غير الافتراضيين) ليظهر أي طالب جديد في الكشف
+        $officialStudentIds = Student::where('department_id', $lecture->department_id)
+            ->where('stage_id', $lecture->stage_id)
+            ->where('is_default', false)
             ->pluck('id');
 
-        foreach ($newStudents as $sid) {
-            // لا نضيف الأسماء الافتراضية إلا إذا رصدتها الكاميرا في هذه المحاضرة، أو نضيف طلاب المرحلة الرسميين
-            $studentObj = Student::find($sid);
-            if ($studentObj && ! $studentObj->is_default) {
-                Attendance::firstOrCreate([
-                    'lecture_id' => $lecture->id,
-                    'student_id' => $sid,
-                ], [
-                    'status' => 'absent',
-                    'recorded_by' => 'system',
-                ]);
-            }
+        foreach ($officialStudentIds as $sid) {
+            Attendance::firstOrCreate([
+                'lecture_id' => $lecture->id,
+                'student_id' => $sid,
+            ], [
+                'status' => 'absent',
+                'recorded_by' => 'system',
+            ]);
         }
 
         $query = $lecture->attendances()->with('student');
@@ -204,6 +252,8 @@ class LectureController extends Controller
      */
     public function start(Lecture $lecture)
     {
+        $this->authorizeLectureAccess($lecture);
+
         Lecture::where('status', 'running')
             ->where('classroom_id', $lecture->classroom_id)
             ->update(['status' => 'completed', 'ended_at' => now()]);
@@ -228,6 +278,8 @@ class LectureController extends Controller
      */
     public function end(Lecture $lecture)
     {
+        $this->authorizeLectureAccess($lecture);
+
         $lecture->update([
             'status' => 'completed',
             'ended_at' => now(),
@@ -238,10 +290,31 @@ class LectureController extends Controller
     }
 
     /**
-     * تعديل حالة حضور طالب يدوياً من قبل التدريسي أو المقرر
+     * تعديل حالة حضور طالب يدوياً (مع دعم AJAX وقفل المحاضرة المنتهية على التدريسي)
      */
     public function updateAttendance(Request $request, Lecture $lecture, Attendance $attendance)
     {
+        if (! $this->canAccessLecture(auth()->user(), $lecture)) {
+            $msg = 'ليس لديك صلاحية لتعديل حضور هذه المحاضرة.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 403)
+                : abort(403, $msg);
+        }
+
+        if ((int) $attendance->lecture_id !== (int) $lecture->id) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => 'سجل الحضور لا يتبع هذه المحاضرة.'], 404)
+                : abort(404);
+        }
+
+        // منع التدريسي من تعديل حضور محاضرة منتهية إلا إذا امتلك صلاحية التجاوز
+        if ($lecture->status === 'completed' && ! auth()->user()->can('attendances.override_completed')) {
+            $msg = 'المحاضرة منتهية ومغلقة؛ تعديل الحضور الآن متاح لمقرر القسم أو المدير فقط.';
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 403)
+                : back()->with('error', $msg);
+        }
+
         $request->validate([
             'status' => 'required|in:present,late,absent,excused,left_early',
         ]);
@@ -249,81 +322,106 @@ class LectureController extends Controller
         $attendance->update([
             'status' => $request->status,
             'recorded_by' => 'manual',
-            'first_seen_at' => in_array($request->status, ['present', 'late']) ? ($attendance->first_seen_at ?? now()) : $attendance->first_seen_at,
+            'first_seen_at' => in_array($request->status, ['present', 'late'], true)
+                ? ($attendance->first_seen_at ?? now())
+                : $attendance->first_seen_at,
         ]);
 
-        return redirect()->back()->with('success', 'تم تحديث حالة الطالب ('.($attendance->student->name ?? '').') يدوياً.');
-    }
+        $studentName = $attendance->student->name ?? '';
+        $message = "تم تحديث حالة الطالب ({$studentName}) يدوياً.";
 
-    /**
-     * جلب جميع طلاب القسم والمرحلة المحددة وتسجيلهم بحالة 'absent' بشكل افتراضي
-     */
-    protected function syncStageStudentsAttendance(Lecture $lecture): void
-    {
-        $students = Student::where('department_id', $lecture->department_id)
-            ->where('stage_id', $lecture->stage_id)
-            ->pluck('id');
-
-        $now = now();
-        foreach ($students as $studentId) {
-            Attendance::firstOrCreate(
-                [
-                    'lecture_id' => $lecture->id,
-                    'student_id' => $studentId,
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'status' => $request->status,
+                'message' => $message,
+                'counts' => [
+                    'total' => $lecture->attendances()->count(),
+                    'present' => $lecture->attendances()->where('status', 'present')->count(),
+                    'late' => $lecture->attendances()->where('status', 'late')->count(),
+                    'absent' => $lecture->attendances()->where('status', 'absent')->count(),
+                    'excused' => $lecture->attendances()->where('status', 'excused')->count(),
+                    'left_early' => $lecture->attendances()->where('status', 'left_early')->count(),
                 ],
-                [
-                    'status' => 'absent',
-                    'recorded_by' => 'system',
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]
-            );
+            ]);
+        }
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
+     * حذف المحاضرة (مع حماية الصلاحيات ومنع حذف محاضرة جارية)
+     */
+    public function destroy(Request $request, $lecture)
+    {
+        try {
+            $model = $lecture instanceof Lecture
+                ? $lecture
+                : Lecture::find($lecture);
+
+            if (! $model) {
+                $msg = 'المحاضرة غير موجودة أو تم حذفها مسبقاً.';
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 404)
+                    : back()->with('error', $msg);
+            }
+
+            if (! $this->canAccessLecture(auth()->user(), $model)) {
+                $msg = 'ليس لديك صلاحية لحذف هذه المحاضرة.';
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 403)
+                    : back()->with('error', $msg);
+            }
+
+            // حماية: منع حذف محاضرة جارية حالياً أثناء عمل محرك الذكاء الاصطناعي
+            $isRunning = ($model->status ?? null) === 'running' || (bool) ($model->is_active ?? false);
+            if ($isRunning) {
+                $msg = 'لا يمكن حذف محاضرة جارية حالياً. يرجى إنهاء المحاضرة أولاً ثم حذفها.';
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 422)
+                    : back()->with('error', $msg);
+            }
+
+            $lectureId = $model->id;
+            $lectureTitle = $model->title ?? $model->subject_name ?? "محاضرة #{$lectureId}";
+
+            DB::transaction(function () use ($model, $lectureId) {
+                if (method_exists($model, 'attendances')) {
+                    $model->attendances()->delete();
+                } else {
+                    DB::table('attendances')->where('lecture_id', $lectureId)->delete();
+                }
+
+                $model->delete();
+            });
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => "تم حذف «{$lectureTitle}» وسجلات حضورها بنجاح.",
+                    'deleted_id' => (int) $lectureId,
+                ]);
+            }
+
+            return back()->with('success', "تم حذف «{$lectureTitle}» بنجاح.");
+        } catch (\Throwable $e) {
+            $debugMsg = config('app.debug')
+                ? 'خطأ: ' . $e->getMessage()
+                : 'تعذر حذف المحاضرة، حاول مجدداً.';
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $debugMsg], 500)
+                : back()->with('error', $debugMsg);
         }
     }
 
     /**
-     * حذف المحاضرة
+     * التحديثات الحية لكشف الحضور (JSON)
      */
-    public function destroy(Lecture $lecture)
-    {
-        $lecture->delete();
-
-        return redirect()->route('dashboard.lectures.index')
-            ->with('success', 'تم حذف المحاضرة وسجل حضورها.');
-    }
-
-    protected function startAiEngineIfNotRunning(): void
-    {
-        // 1. فحص هل سيرفر البث يعمل مسبقاً على المنفذ 8765؟
-        $connection = @fsockopen('127.0.0.1', 8765, $errno, $errstr, 0.3);
-        if (is_resource($connection)) {
-            fclose($connection);
-
-            return;
-        }
-
-        // 2. استخدام مسار بايثون الفعلي على جهازك
-        $pythonExe = 'C:\Users\LENOVO\AppData\Local\Programs\Python\Python314\python.exe';
-        if (! file_exists($pythonExe)) {
-            $pythonExe = 'python';
-        }
-
-        $workDir = base_path('ai_engine');
-        $logPath = storage_path('logs/ai_engine.log');
-
-        // 3. تشغيل السكربت في الخلفية دون تجميد المتصفح
-        $cmd = sprintf(
-            'cd /d "%s" && start /B "" "%s" main.py > "%s" 2>&1',
-            $workDir,
-            $pythonExe,
-            $logPath
-        );
-
-        pclose(popen($cmd, 'r'));
-    }
-
     public function liveUpdates(Lecture $lecture)
     {
+        $this->authorizeLectureAccess($lecture);
+
         $attendances = $lecture->attendances()
             ->with('student:id,name,university_id')
             ->get()
@@ -335,7 +433,7 @@ class LectureController extends Controller
                 $durationText = '-';
                 if ($att->first_seen_at && $att->last_seen_at) {
                     $mins = max(1, Carbon::parse($att->first_seen_at)->diffInMinutes(Carbon::parse($att->last_seen_at)));
-                    $durationText = $mins.' دقيقة';
+                    $durationText = $mins . ' دقيقة';
                 } elseif ($att->first_seen_at) {
                     $durationText = 'أقل من دقيقة';
                 }
@@ -345,7 +443,7 @@ class LectureController extends Controller
                     'student_id' => $att->student_id,
                     'name' => $att->student?->name ?? 'غير معروف',
                     'university_id' => $att->student?->university_id ?? '-',
-                    'status' => $att->status, // present | late | absent
+                    'status' => $att->status,
                     'entry_time' => $entryTime,
                     'duration' => $durationText,
                 ];
@@ -357,12 +455,17 @@ class LectureController extends Controller
                 'present' => $attendances->where('status', 'present')->count(),
                 'late' => $attendances->where('status', 'late')->count(),
                 'absent' => $attendances->where('status', 'absent')->count(),
+                'excused' => $attendances->where('status', 'excused')->count(),
+                'left_early' => $attendances->where('status', 'left_early')->count(),
                 'total' => $attendances->count(),
             ],
             'attendances' => $attendances,
         ]);
     }
 
+    /**
+     * فحص حالة البث ومحرك الذكاء الاصطناعي
+     */
     public function streamStatus()
     {
         $runningLecture = Lecture::where('status', 'running')->latest('id')->first();
@@ -391,7 +494,7 @@ class LectureController extends Controller
                     'alert' => true,
                     'severity' => 'danger',
                     'title' => 'خادم البث لا يستجيب بشكل سليم',
-                    'message' => 'استجاب محرك الذكاء الاصطناعي برمز خطأ ('.$response->status().').',
+                    'message' => 'استجاب محرك الذكاء الاصطناعي برمز خطأ (' . $response->status() . ').',
                     'down_seconds' => 0,
                 ]);
             }
@@ -399,7 +502,6 @@ class LectureController extends Controller
             $data = $response->json();
             $state = is_array($data['state'] ?? null) ? $data['state'] : [];
 
-            // إذا لم يوجد حقل camera_online (نسخة قديمة من main.py) نتحقق من وجود دقة أو مسحات فعلية
             $hasOnlineKey = array_key_exists('camera_online', $state);
             $cameraOnline = $hasOnlineKey
                 ? (bool) $state['camera_online']
@@ -479,10 +581,12 @@ class LectureController extends Controller
         }
     }
 
+    /**
+     * إنهاء جميع عمليات بايثون المعلّقة
+     */
     public function killPythonProcesses()
     {
         if (PHP_OS_FAMILY === 'Windows') {
-            // إنهاء عمليات بايثون العادية والمخفية (pythonw) مع جميع الخيوط الفرعية
             $resPython = Process::run('taskkill /F /IM python.exe /T');
             $resPythonW = Process::run('taskkill /F /IM pythonw.exe /T');
 
@@ -490,19 +594,134 @@ class LectureController extends Controller
                 return back()->with('success', 'تم إنهاء جميع عمليات بايثون المفتوحة بنجاح.');
             }
 
-            // رمز الخروج 128 في ويندوز يعني عدم وجود عملية بهذا الاسم حالياً
             if ($resPython->exitCode() === 128 && $resPythonW->exitCode() === 128) {
                 return back()->with('info', 'لا توجد عمليات بايثون تعمل حالياً.');
             }
 
-            return back()->with('error', 'تعذر إنهاء عمليات بايثون: '.trim($resPython->errorOutput()));
+            return back()->with('error', 'تعذر إنهاء عمليات بايثون: ' . trim($resPython->errorOutput()));
         }
 
-        // في حال التشغيل على Linux أو macOS
         $res = Process::run('pkill -9 -f python');
 
         return $res->successful()
             ? back()->with('success', 'تم إنهاء جميع عمليات بايثون المفتوحة بنجاح.')
             : back()->with('info', 'لا توجد عمليات بايثون تعمل حالياً.');
+    }
+
+    // =========================================================================
+    // دوال مساعدة للعزل البرمجي ومزامنة الطلاب وتشغيل المحرك
+    // =========================================================================
+
+    /**
+     * تقييد استعلام المحاضرات حسب دور المستخدم (مدير / مقرر قسم / تدريسي)
+     */
+    protected function scopeLecturesForUser($query, User $user)
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        if ($user->department_id) {
+            $query->where('department_id', $user->department_id);
+        }
+
+        if ($user->isTeacher() && ! $user->isCoordinator()) {
+            $subjectIds = $user->subjects()->pluck('subjects.id');
+            $query->where(function ($q) use ($user, $subjectIds) {
+                $q->where('user_id', $user->id)
+                    ->orWhereIn('subject_id', $subjectIds);
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * فحص هل يحق للمستخدم الوصول إلى محاضرة محددة
+     */
+    protected function canAccessLecture(User $user, Lecture $lecture): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ((int) $lecture->department_id !== (int) $user->department_id) {
+            return false;
+        }
+
+        if ($user->isTeacher() && ! $user->isCoordinator()) {
+            $ownsLecture = (int) $lecture->user_id === (int) $user->id;
+            $teachesSubject = $user->subjects()->where('subjects.id', $lecture->subject_id)->exists();
+
+            return $ownsLecture || $teachesSubject;
+        }
+
+        return true;
+    }
+
+    /**
+     * إيقاف الطلب بـ 403 عند محاولة الوصول لمحاضرة غير مصرح بها
+     */
+    protected function authorizeLectureAccess(Lecture $lecture): void
+    {
+        if (! $this->canAccessLecture(auth()->user(), $lecture)) {
+            abort(403, 'ليس لديك صلاحية للوصول إلى هذه المحاضرة.');
+        }
+    }
+
+    /**
+     * جلب جميع طلاب القسم والمرحلة المحددة وتسجيلهم بحالة 'absent' بشكل افتراضي
+     */
+    protected function syncStageStudentsAttendance(Lecture $lecture): void
+    {
+        $students = Student::where('department_id', $lecture->department_id)
+            ->where('stage_id', $lecture->stage_id)
+            ->pluck('id');
+
+        $now = now();
+        foreach ($students as $studentId) {
+            Attendance::firstOrCreate(
+                [
+                    'lecture_id' => $lecture->id,
+                    'student_id' => $studentId,
+                ],
+                [
+                    'status' => 'absent',
+                    'recorded_by' => 'system',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]
+            );
+        }
+    }
+
+    /**
+     * تشغيل محرك الذكاء الاصطناعي في الخلفية إذا لم يكن يعمل على المنفذ 8765
+     */
+    protected function startAiEngineIfNotRunning(): void
+    {
+        $connection = @fsockopen('127.0.0.1', 8765, $errno, $errstr, 0.3);
+        if (is_resource($connection)) {
+            fclose($connection);
+
+            return;
+        }
+
+        $pythonExe = 'C:\Users\LENOVO\AppData\Local\Programs\Python\Python314\python.exe';
+        if (! file_exists($pythonExe)) {
+            $pythonExe = 'python';
+        }
+
+        $workDir = base_path('ai_engine');
+        $logPath = storage_path('logs/ai_engine.log');
+
+        $cmd = sprintf(
+            'cd /d "%s" && start /B "" "%s" main.py > "%s" 2>&1',
+            $workDir,
+            $pythonExe,
+            $logPath
+        );
+
+        pclose(popen($cmd, 'r'));
     }
 }

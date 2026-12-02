@@ -2,16 +2,16 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, HasRoles;
 
     /**
      * The attributes that are mass assignable.
@@ -22,8 +22,9 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
-        'role',          // الدور (admin, department_head, rapporteur, teacher)
+        'role',          // يُبقى للتوافق المرحلي مع البيانات القديمة
         'department_id', // القسم التابع له
+        'is_active',     // حالة تفعيل الحساب
     ];
 
     /**
@@ -46,6 +47,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -55,24 +57,46 @@ class User extends Authenticatable
         return $this->belongsTo(Department::class, 'department_id');
     }
 
-    // دوال مساعدة للتحقق من الأدوار (Helpers)
+    // المواد الدراسية المسندة للتدريسي
+    public function subjects()
+    {
+        return $this->belongsToMany(Subject::class, 'subject_user')->withTimestamps();
+    }
+
+    // المحاضرات التي أنشأها أو يدرّسها المستخدم
+    public function lectures()
+    {
+        return $this->hasMany(Lecture::class, 'user_id');
+    }
+
+    // دوال مساعدة للتحقق من الأدوار (مربوطة بـ Spatie)
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return $this->hasRole('admin');
+    }
+
+    public function isCoordinator(): bool
+    {
+        return $this->hasRole('coordinator');
     }
 
     public function isHead(): bool
     {
-        return $this->role === 'department_head';
+        return $this->hasRole(['coordinator', 'department_head']);
     }
 
     public function isRapporteur(): bool
     {
-        return $this->role === 'rapporteur';
+        return $this->hasRole(['coordinator', 'rapporteur']);
     }
 
     public function isTeacher(): bool
     {
-        return $this->role === 'teacher';
+        return $this->hasRole(['lecturer', 'teacher']);
+    }
+
+    public function isOperator(): bool
+    {
+        return $this->hasRole('operator');
     }
 }

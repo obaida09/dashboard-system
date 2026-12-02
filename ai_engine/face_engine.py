@@ -70,44 +70,59 @@ def crop_face_with_margin(
         return crop
     return frame[max(0, y):min(h, y + bh), max(0, x):min(w, x + bw)]
 
-
 def is_good_for_enrollment(
     frame_shape: tuple[int, ...],
     det: np.ndarray,
     min_px: int = 45,
+    strict: bool = False,
 ) -> tuple[bool, str]:
     """
-    فحص بسيط جداً يُستخدم فقط عند إنشاء بروفايل طالب جديد أو حفظ عينة (ولا يُستخدم أبداً لمنع المطابقة).
-    بدون أي فحص حدة Laplacian كي لا تُرفض لقطات الهاتف أو المسافات المتوسطة.
+    strict=False -> وضع متراخٍ (لإنشاء البروفايل والعينة الأولى لكل مسافة).
+    strict=True  -> وضع صارم (للعينة الثانية فما فوق لنفس المسافة).
     """
     h, w = frame_shape[:2]
     x, y, bw, bh = int(det[0]), int(det[1]), int(det[2]), int(det[3])
     score = float(det[14]) if len(det) > 14 else 1.0
 
+    # القيم: (صارم  if strict else  متراخٍ) — يمكنك تعديلها بسهولة
+    min_score = 0.80 if strict else 0.75
+    max_roll  = 0.25 if strict else 0.35
+    max_yaw   = 0.30 if strict else 0.60
+    min_eye_w = 0.22 if strict else 0.18
+
     if bw < min_px or bh < min_px:
         return False, "بعيد عن حد التسجيل"
 
-    if score < 0.65:
-        return False, "وجه غير واضح"
+    if score < min_score:
+        return False, "كشف غير واثق"
 
     margin = 5
     if x < margin or y < margin or (x + bw) > (w - margin) or (y + bh) > (h - margin):
         return False, "عند حافة الكاميرا"
 
     pts = det[4:14].reshape(5, 2).astype(np.float32)
-    r_eye, l_eye, nose = pts[0], pts[1], pts[2]
+    r_eye, l_eye, nose, r_mouth, l_mouth = pts[0], pts[1], pts[2], pts[3], pts[4]
+
     eye_dx = float(l_eye[0] - r_eye[0])
-    if eye_dx < (bw * 0.18):
+    if eye_dx < (bw * min_eye_w):
         return False, "وجه جانبي"
 
+    # ميلان الرأس الجانبي (Roll)
+    eye_dy = abs(float(l_eye[1] - r_eye[1]))
+    if (eye_dy / eye_dx) > max_roll:
+        return False, "الرأس مائل"
+
+    # الالتفات يمين/يسار (Yaw)
     dist_r = float(nose[0] - r_eye[0])
     dist_l = float(l_eye[0] - nose[0])
-    if dist_r <= 0 or dist_l <= 0:
-        return False, "وجه جانبي"
-
-    yaw_asym = abs(dist_r - dist_l) / eye_dx
-    if yaw_asym > 0.42:
+    if dist_r <= 0 or dist_l <= 0 or (abs(dist_r - dist_l) / eye_dx) > max_yaw:
         return False, "انظر للأمام"
+
+    # فحص بسيط للانحناء (العينان فوق الأنف، والأنف فوق الفم)
+    eye_mid_y = float(r_eye[1] + l_eye[1]) / 2.0
+    mouth_mid_y = float(r_mouth[1] + l_mouth[1]) / 2.0
+    if not (eye_mid_y < nose[1] < mouth_mid_y):
+        return False, "الرأس منحنٍ"
 
     return True, "OK"
 

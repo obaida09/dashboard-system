@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FaceSample;
 use App\Models\Student;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 
 class FaceSampleController extends Controller
@@ -15,6 +16,15 @@ class FaceSampleController extends Controller
      */
     public function index(Request $request)
     {
+        $user = auth()->user();
+        $query = FaceSample::with('student.department');
+
+        if (! $user->isAdmin() && ! $user->isOperator()) {
+            $query->whereHas('student', function ($q) use ($user) {
+                $q->where('department_id', $user->department_id);
+            });
+        }
+
         // نحدد الأعمدة المطلوبة بدون عمود embedding الثنائي لتسريع التصفح
         $query = FaceSample::select(['id', 'student_id', 'image_path', 'level', 'face_width', 'created_at'])
             ->with(['student.department', 'student.stage']);
@@ -56,6 +66,13 @@ class FaceSampleController extends Controller
      */
     public function image(FaceSample $faceSample)
     {
+
+        $faceSample->loadMissing('student:id,department_id');
+
+        if (! $this->canAccessDepartmentSamples(auth()->user(), $faceSample->student?->department_id)) {
+            abort(403, 'لا تملك صلاحية عرض بصمات طلاب قسم آخر.');
+        }
+
         $rawPath = trim((string) ($faceSample->image_path ?? $faceSample->img_path ?? ''));
         $filename = $rawPath !== '' ? basename(str_replace('\\', '/', $rawPath)) : '';
         $cleanRel = $rawPath !== '' ? ltrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $rawPath), DIRECTORY_SEPARATOR) : '';
@@ -120,6 +137,25 @@ class FaceSampleController extends Controller
      */
     public function merge(Request $request)
     {
+
+        $user = auth()->user();
+
+        // افترض أن أسماء الحقول لديك source_student_id و target_student_id (طابقها مع أسماء الحقول الفعلية في ملفك)
+        $sourceStudent = Student::findOrFail($request->input('source_student_id'));
+        $targetStudent = Student::findOrFail($request->input('target_student_id'));
+
+        // فحص مهم جداً: يجب أن يكون كلا الطالبين ضمن قسم المقرر
+        $canSource = $this->canAccessDepartmentSamples($user, $sourceStudent->department_id);
+        $canTarget = $this->canAccessDepartmentSamples($user, $targetStudent->department_id);
+
+        if (! $canSource || ! $canTarget) {
+            $msg = 'لا يمكنك دمج عينات طلاب ينتمون إلى قسم آخر.';
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $msg], 403)
+                : back()->with('error', $msg);
+        }
+
         $request->validate([
             'source_student_id' => 'required|exists:students,id|different:target_student_id',
             'target_student_id' => 'required|exists:students,id',
@@ -145,17 +181,79 @@ class FaceSampleController extends Controller
     /**
      * حذف عينة بصمة وجه محددة
      */
-    public function destroy(FaceSample $faceSample)
+    public function destroy(Request $request, $faceSample)
     {
-        // محاولة حذف الصورة الفعلية من القرص إن وجدت
-        $basePath = env('PYTHON_DATA_DIR', 'C:\laravel Projects\dashboard-system\ai_engine');
-        $fullPath = rtrim($basePath, '/\\').DIRECTORY_SEPARATOR.ltrim($faceSample->image_path, '/\\');
-        if (File::exists($fullPath)) {
-            File::delete($fullPath);
+        try {
+            $sampleId = is_object($faceSample) ? $faceSample->id : $faceSample;
+            $sample = is_object($faceSample)
+                ? $faceSample
+                : DB::table('face_samples')->where('id', $sampleId)->first();
+
+            if (! $sample) {
+                $msg = 'العينة غير موجودة أو تم حذفها مسبقاً.';
+
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 404)
+                    : back()->with('error', $msg);
+            }
+
+            // فحص قسم الطالب صاحب العينة قبل السماح بالحذف
+            $studentDeptId = DB::table('students')
+                ->where('id', $sample->student_id)
+                ->value('department_id');
+
+            if (! $this->canAccessDepartmentSamples(auth()->user(), $studentDeptId)) {
+                $msg = 'ليس لديك صلاحية لحذف عينة وجه تابعة لقسم آخر.';
+
+                return $request->expectsJson()
+                    ? response()->json(['success' => false, 'message' => $msg], 403)
+                    : back()->with('error', $msg);
+            }
+
+            $imagePath = $sample->image_path ?? null;
+
+            if (is_object($faceSample) && method_exists($faceSample, 'delete')) {
+                $faceSample->delete();
+            } else {
+                DB::table('face_samples')->where('id', $sampleId)->delete();
+            }
+
+            // حذف ملف الصورة الفعلي من مجلد public/
+            if ($imagePath) {
+                $fullPath = public_path(ltrim($imagePath, '/'));
+                if (File::exists($fullPath)) {
+                    File::delete($fullPath);
+                }
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'تم حذف عينة الوجه وتحديث البصمات بنجاح.',
+                    'deleted_id' => (int) $sampleId,
+                ]);
+            }
+
+            return back()->with('success', 'تم حذف العينة بنجاح.');
+        } catch (\Throwable $e) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'حدث خطأ أثناء حذف العينة، حاول مجدداً.',
+                ], 500);
+            }
+
+            return back()->with('error', 'تعذر حذف العينة.');
+        }
+    }
+
+    protected function canAccessDepartmentSamples($user, ?int $studentDepartmentId): bool
+    {
+        if ($user->isAdmin() || $user->isOperator()) {
+            return true;
         }
 
-        $faceSample->delete();
-
-        return redirect()->back()->with('success', 'تم حذف عينة بصمة الوجه من قاعدة البيانات بنجاح.');
+        return $studentDepartmentId !== null
+            && (int) $studentDepartmentId === (int) $user->department_id;
     }
 }

@@ -163,15 +163,19 @@
             const techEl = document.getElementById('ai-alert-tech');
             const timerEl = document.getElementById('ai-down-timer');
 
+            if (!alertBox) return;
+
             let wasAlerting = false;
+            let isChecking = false;
             let hideSuccessTimeout = null;
 
             function formatDuration(sec) {
                 const s = Math.max(0, parseInt(sec, 10) || 0);
                 const mins = Math.floor(s / 60);
                 const rem = s % 60;
-                if (mins === 0) return `مدة التوقف: ${rem} ثانية`;
-                return `مدة التوقف: ${mins} دقيقة و ${rem} ثانية`;
+                return mins === 0 ?
+                    `مدة التوقف: ${rem} ثانية` :
+                    `مدة التوقف: ${mins} دقيقة و ${rem} ثانية`;
             }
 
             function playWarningBeep() {
@@ -188,10 +192,10 @@
                     gain.connect(ctx.destination);
                     osc.start();
                     osc.stop(ctx.currentTime + 0.18);
-                } catch (e) {}
+                    osc.onended = () => ctx.close().catch(() => {});
+                } catch (_) {}
             }
 
-            // إعادة إنعاش صورة البث في الواجهة تلقائياً عند عودة الاتصال حتى لا تبقى مجمدة
             function reloadStreamImages() {
                 document.querySelectorAll('img[src*="8765/stream.mjpg"], img[src*="8765/frame.jpg"]').forEach((img) => {
                     const base = img.src.split('?')[0];
@@ -225,6 +229,10 @@
             }
 
             async function checkAiStreamStatus(manual = false) {
+                if (isChecking) return;
+                if (!manual && document.hidden) return;
+
+                isChecking = true;
                 try {
                     const res = await fetch(`${STATUS_URL}?t=${Date.now()}`, {
                         cache: 'no-store',
@@ -233,6 +241,7 @@
                         }
                     });
                     if (!res.ok) return;
+
                     const d = await res.json();
 
                     if (!d.lecture_running) {
@@ -244,9 +253,7 @@
                     if (d.alert) {
                         const cls = d.severity === 'warning' ? 'ai-alert-warning' : 'ai-alert-danger';
                         showBox(cls, d.title, d.message, d.technical_error || '', d.down_seconds || 0);
-                        if (!wasAlerting) {
-                            playWarningBeep();
-                        }
+                        if (!wasAlerting) playWarningBeep();
                         wasAlerting = true;
                     } else if (wasAlerting || manual) {
                         wasAlerting = false;
@@ -262,8 +269,7 @@
                             alertBox.style.display = 'none';
                         }, 5000);
                     }
-                } catch (err) {
-                    // فشل الاتصال بخادم Laravel نفسه
+                } catch (_) {
                     showBox(
                         'ai-alert-warning',
                         'تعذر فحص حالة البث',
@@ -271,6 +277,8 @@
                         '',
                         0
                     );
+                } finally {
+                    isChecking = false;
                 }
             }
 
@@ -279,13 +287,6 @@
             setInterval(() => checkAiStreamStatus(false), 3000);
         })();
     </script>
-
-
-
-
-
-
-
 
     <div class="space-y-6" x-data="{
         autoRefresh: {{ $lecture->status === 'running' ? 'true' : 'false' }},
@@ -332,29 +333,12 @@
             <div
                 class="p-6 md:p-8 bg-gradient-to-l from-slate-900 via-indigo-950 to-slate-900 text-white flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div>
-
-
-
                     <!-- شريط فحص التوقيت الحي بين Laravel وقاعدة البيانات -->
                     <div class="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center gap-3 text-xs font-mono">
-                        <span class="px-2.5 py-1 rounded-lg bg-white/10 text-emerald-300">
-                            الوقت الحالي (Laravel): {{ now()->format('Y-m-d H:i:s') }} ({{ config('app.timezone') }})
-                        </span>
-                        <span class="px-2.5 py-1 rounded-lg bg-white/10 text-amber-300">
-                            وقت بدء المحاضرة (started_at):
-                            {{ $lecture->started_at ? \Carbon\Carbon::parse($lecture->started_at)->format('Y-m-d H:i:s') : 'غير مسجل (NULL)' }}
-                        </span>
-                        <span class="px-2.5 py-1 rounded-lg bg-white/10 text-sky-300">
-                            وقت الإنشاء (created_at):
-                            {{ $lecture->created_at ? $lecture->created_at->format('Y-m-d H:i:s') : '—' }}
-                        </span>
                         <span class="px-2.5 py-1 rounded-lg bg-white/10 text-slate-300">
                             مهلة السماح: {{ $lecture->grace_period_minutes ?? 15 }} دقيقة
                         </span>
                     </div>
-
-
-
                     <div class="flex items-center gap-3">
                         <h2 class="text-xl md:text-2xl font-extrabold">{{ $lecture->title }}</h2>
                         @if ($lecture->status === 'running')
@@ -379,31 +363,40 @@
                 <!-- أزرار بدء / إنهاء المحاضرة -->
                 <div class="flex items-center gap-3 shrink-0">
                     @if ($lecture->status !== 'running')
-                        <form action="{{ route('dashboard.lectures.start', $lecture->id) }}" method="POST">
-                            @csrf
-                            <button type="submit"
-                                class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
-                                <i class="fa-solid fa-play"></i> بدء المحاضرة
-                            </button>
-                        </form>
+                        @can('lectures.start')
+                            <form action="{{ route('dashboard.lectures.start', $lecture->id) }}" method="POST">
+                                @csrf
+                                <button type="submit"
+                                    class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
+                                    <i class="fa-solid fa-play"></i> بدء المحاضرة
+                                </button>
+                            </form>
+                        @endcan
                     @else
-                        <form action="{{ route('dashboard.lectures.end', $lecture->id) }}" method="POST"
-                            onsubmit="return confirm('هل أنت متأكد من إنهاء المحاضرة واعتماد الحضور؟');">
-                            @csrf
-                            <button type="submit"
-                                class="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
-                                <i class="fa-solid fa-stop"></i> إنهاء المحاضرة
-                            </button>
-                        </form>
+                        @can('lectures.end')
+                            <form action="{{ route('dashboard.lectures.end', $lecture->id) }}" method="POST"
+                                class="js-confirm-submit" data-confirm-title="إنهاء المحاضرة"
+                                data-confirm-message="هل أنت متأكد من إنهاء المحاضرة واعتماد سجل الحضور والغياب النهائي؟"
+                                data-confirm-text="نعم، أنهِ المحاضرة">
+                                @csrf
+                                <button type="submit"
+                                    class="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
+                                    <i class="fa-solid fa-stop"></i> إنهاء المحاضرة
+                                </button>
+                            </form>
+                        @endcan
+
                         {{-- زر فتح البث المباشر في تبويب مستقل --}}
-                        <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener noreferrer"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                            </svg>
-                            <span>فتح البث</span>
-                        </a>
+                        @canany(['lectures.view', 'ai_engine.manage'])
+                            <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener noreferrer"
+                                class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                                <span>فتح البث</span>
+                            </a>
+                        @endcanany
                     @endif
 
                     <a href="{{ route('dashboard.lectures.index') }}"
@@ -418,29 +411,32 @@
                 class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-100 bg-slate-50/80 text-center text-xs">
                 <div class="p-3.5">
                     <span class="text-slate-400">إجمالي الطلبة</span>
-                    <span class="font-extrabold text-slate-800 text-base mt-0.5 block">{{ $rosterStats['total'] }}</span>
+                    <span data-stat="total"
+                        class="font-extrabold text-slate-800 text-base mt-0.5 block">{{ $rosterStats['total'] }}</span>
                 </div>
                 <div class="p-3.5">
                     <span class="text-emerald-600 font-medium">حاضر</span>
-                    <span
+                    <span data-stat="present"
                         class="font-extrabold text-emerald-600 text-base mt-0.5 block">{{ $rosterStats['present'] }}</span>
                 </div>
                 <div class="p-3.5">
                     <span class="text-amber-600 font-medium">متأخر</span>
-                    <span class="font-extrabold text-amber-600 text-base mt-0.5 block">{{ $rosterStats['late'] }}</span>
+                    <span data-stat="late"
+                        class="font-extrabold text-amber-600 text-base mt-0.5 block">{{ $rosterStats['late'] }}</span>
                 </div>
                 <div class="p-3.5">
                     <span class="text-rose-600 font-medium">غائب</span>
-                    <span class="font-extrabold text-rose-600 text-base mt-0.5 block">{{ $rosterStats['absent'] }}</span>
+                    <span data-stat="absent"
+                        class="font-extrabold text-rose-600 text-base mt-0.5 block">{{ $rosterStats['absent'] }}</span>
                 </div>
                 <div class="p-3.5">
                     <span class="text-purple-600 font-medium">مجاز</span>
-                    <span
+                    <span data-stat="excused"
                         class="font-extrabold text-purple-600 text-base mt-0.5 block">{{ $rosterStats['excused'] }}</span>
                 </div>
                 <div class="p-3.5">
                     <span class="text-slate-500 font-medium">مغادرة (تسرب)</span>
-                    <span
+                    <span data-stat="left_early"
                         class="font-extrabold text-slate-700 text-base mt-0.5 block">{{ $rosterStats['left_early'] }}</span>
                 </div>
             </div>
@@ -485,18 +481,32 @@
                             <th class="py-3.5 px-6 font-bold text-center">تعديل يدوي (تغيير الحالة)</th>
                         </tr>
                     </thead>
+                    @php
+                        $canEditAttendance =
+                            auth()->user()->can('attendances.update') &&
+                            ($lecture->status !== 'completed' || auth()->user()->can('attendances.override_completed'));
+                        $canViewStudent = auth()->user()->can('students.view');
+                    @endphp
+
                     <tbody id="live-attendance-tbody" class="divide-y divide-slate-100 text-sm">
                         @forelse($attendances as $att)
                             <tr class="hover:bg-slate-50/70 transition">
-                                <td class="py-3.5 px-6 font-mono text-slate-500">#{{ $att->student->id ?? '' }}</td>
+                                <td class="py-3.5 px-6 font-mono text-slate-500">#{{ $att->student?->id ?? '—' }}</td>
                                 <td class="py-3.5 px-6 font-bold text-slate-800">
-                                    <a href="{{ route('dashboard.students.show', $att->student->id ?? 0) }}"
-                                        class="hover:underline">
-                                        {{ $att->student->name ?? 'طالب محذوف' }}
-                                    </a>
+                                    @if ($att->student && $canViewStudent)
+                                        <a href="{{ route('dashboard.students.show', $att->student->id) }}"
+                                            class="hover:underline">
+                                            {{ $att->student->name }}
+                                        </a>
+                                    @else
+                                        <span class="{{ $att->student ? '' : 'text-slate-400' }}">
+                                            {{ $att->student?->name ?? 'طالب محذوف' }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="py-3.5 px-6 font-mono text-xs text-slate-600">
-                                    {{ $att->student->university_id ?: '—' }}</td>
+                                    {{ $att->student?->university_id ?: '—' }}
+                                </td>
                                 <td class="py-3.5 px-6 font-mono text-xs text-indigo-600">
                                     {{ $att->first_seen_at ? $att->first_seen_at->format('H:i:s') : '—' }}
                                 </td>
@@ -509,7 +519,7 @@
                                         —
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-6">
+                                <td class="py-3.5 px-6 js-status-cell">
                                     @if ($att->status === 'present')
                                         <span
                                             class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">حاضر</span>
@@ -529,25 +539,24 @@
                                     @endif
                                 </td>
                                 <td class="py-3.5 px-6 text-center">
-                                    <form
-                                        action="{{ route('dashboard.lectures.attendance.update', [$lecture->id, $att->id]) }}"
-                                        method="POST" class="inline-flex items-center gap-1">
-                                        @csrf
-                                        @method('PATCH')
-                                        <select name="status" onchange="this.form.submit()"
-                                            class="px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none">
-                                            <option value="present" {{ $att->status == 'present' ? 'selected' : '' }}>حاضر
-                                            </option>
-                                            <option value="late" {{ $att->status == 'late' ? 'selected' : '' }}>متأخر
-                                            </option>
-                                            <option value="absent" {{ $att->status == 'absent' ? 'selected' : '' }}>غائب
-                                            </option>
-                                            <option value="excused" {{ $att->status == 'excused' ? 'selected' : '' }}>مجاز
-                                            </option>
-                                            <option value="left_early"
-                                                {{ $att->status == 'left_early' ? 'selected' : '' }}>تسرب</option>
+                                    @if ($canEditAttendance)
+                                        <select
+                                            data-url="{{ route('dashboard.lectures.attendance.update', [$lecture->id, $att->id]) }}"
+                                            data-prev="{{ $att->status }}"
+                                            class="js-attendance-status px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold outline-none cursor-pointer">
+                                            <option value="present" @selected($att->status == 'present')>حاضر</option>
+                                            <option value="late" @selected($att->status == 'late')>متأخر</option>
+                                            <option value="absent" @selected($att->status == 'absent')>غائب</option>
+                                            <option value="excused" @selected($att->status == 'excused')>مجاز</option>
+                                            <option value="left_early" @selected($att->status == 'left_early')>تسرب</option>
                                         </select>
-                                    </form>
+                                    @else
+                                        <span
+                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 text-xs font-bold">
+                                            <i class="fa-solid fa-lock text-[10px]"></i>
+                                            {{ $lecture->status === 'completed' ? 'مغلق' : 'للعرض فقط' }}
+                                        </span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
