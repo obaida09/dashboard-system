@@ -65,11 +65,13 @@
             </div>
 
             <!-- زر طباعة التقرير الرسمي -->
-            <button onclick="window.print()"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition shrink-0">
-                <i class="fa-solid fa-print"></i>
-                <span>طباعة كشف الإنذارات</span>
-            </button>
+            @can('reports.export')
+                <button onclick="window.print()"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition shrink-0">
+                    <i class="fa-solid fa-print"></i>
+                    <span>طباعة كشف الإنذارات</span>
+                </button>
+            @endcan
         </div>
 
         <!-- فلاتر القسم والمرحلة والمادة -->
@@ -114,6 +116,11 @@
     </div>
 
     <!-- 3. جدول الإنذارات والغيابات التفصيلي -->
+    @php
+        $repUser = auth()->user();
+        $canViewStudent = $repUser->can('students.view');
+        $canViewSubject = $repUser->can('subjects.view');
+    @endphp
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-right border-collapse">
@@ -132,9 +139,15 @@
                     @forelse($records as $rec)
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-4 px-6">
-                                <a href="{{ route('dashboard.students.show', $rec->student_id) }}" class="font-bold text-slate-800 hover:text-indigo-600 block">
-                                    {{ $rec->student_name }}
-                                </a>
+                                @if($canViewStudent)
+                                    <a href="{{ route('dashboard.students.show', $rec->student_id) }}"
+                                       title="عرض ملف الطالب"
+                                       class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                        {{ $rec->student_name }}
+                                    </a>
+                                @else
+                                    <span class="font-bold text-slate-800 block">{{ $rec->student_name }}</span>
+                                @endif
                                 <span class="text-xs font-mono text-slate-400">{{ $rec->university_id ?: 'بدون رقم جامعي' }}</span>
                             </td>
 
@@ -144,7 +157,15 @@
                             </td>
 
                             <td class="py-4 px-6">
-                                <span class="font-bold text-slate-800 text-xs block">{{ $rec->subject_name }}</span>
+                                @if($rec->subject_id && $canViewSubject)
+                                    <a href="{{ route('dashboard.subjects.show', $rec->subject_id) }}"
+                                       title="عرض تفاصيل المادة"
+                                       class="font-bold text-slate-800 text-xs block hover:text-indigo-600 hover:underline transition">
+                                        {{ $rec->subject_name }}
+                                    </a>
+                                @else
+                                    <span class="font-bold text-slate-800 text-xs block">{{ $rec->subject_name }}</span>
+                                @endif
                                 <span class="text-[11px] font-mono text-slate-400">{{ $rec->subject_code }}</span>
                             </td>
 

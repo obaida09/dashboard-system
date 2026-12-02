@@ -46,15 +46,21 @@
                 </div>
             </form>
 
-            <a href="{{ route('dashboard.classrooms.create') }}"
-               class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
-                <i class="fa-solid fa-plus"></i>
-                <span>إضافة قاعة وكاميرا</span>
-            </a>
+            @can('classrooms.manage')
+                <a href="{{ route('dashboard.classrooms.create') }}"
+                   class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>إضافة قاعة وكاميرا</span>
+                </a>
+            @endcan
         </div>
     </div>
 
     <!-- جدول القاعات -->
+    @php
+        $canManageClassroom = auth()->user()->can('classrooms.manage');
+        $classroomsColspan = $canManageClassroom ? 6 : 5;
+    @endphp
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-right border-collapse">
@@ -65,7 +71,9 @@
                         <th class="py-4 px-6 font-bold">السعة الاستيعابية</th>
                         <th class="py-4 px-6 font-bold">المحاضرات المرتبطة</th>
                         <th class="py-4 px-6 font-bold">الحالة</th>
-                        <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                        @if($canManageClassroom)
+                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
@@ -108,26 +116,28 @@
                                 @endif
                             </td>
 
-                            <td class="py-4 px-6 text-center">
-                                <div class="flex items-center justify-center gap-2">
-                                    <a href="{{ route('dashboard.classrooms.edit', $room->id) }}" class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="تعديل">
-                                        <i class="fa-solid fa-pen-to-square"></i>
-                                    </a>
+                            @if($canManageClassroom)
+                                <td class="py-4 px-6 text-center">
+                                    <div class="flex items-center justify-center gap-2">
+                                        <a href="{{ route('dashboard.classrooms.edit', $room->id) }}" class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="تعديل">
+                                            <i class="fa-solid fa-pen-to-square"></i>
+                                        </a>
 
-                                    <form action="{{ route('dashboard.classrooms.destroy', $room->id) }}" method="POST"
-                                          onsubmit="return confirm('هل أنت متأكد من حذف هذه القاعة؟');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="حذف">
-                                            <i class="fa-solid fa-trash-can"></i>
-                                        </button>
-                                    </form>
-                                </div>
-                            </td>
+                                        <form action="{{ route('dashboard.classrooms.destroy', $room->id) }}" method="POST"
+                                              onsubmit="return confirm('هل أنت متأكد من حذف هذه القاعة؟');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="حذف">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="py-16 text-center text-slate-400">
+                            <td colspan="{{ $classroomsColspan }}" class="py-16 text-center text-slate-400">
                                 <i class="fa-solid fa-school-circle-xmark text-3xl mb-2 block"></i>
                                 لا توجد قاعات دراسية مضافة حالياً.
                             </td>

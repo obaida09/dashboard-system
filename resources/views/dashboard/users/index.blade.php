@@ -53,6 +53,14 @@
         </div>
 
         <!-- جدول المستخدمين -->
+        @php
+            $actor = auth()->user();
+            $canEditUser = $actor->can('users.edit');
+            $canDeleteUser = $actor->can('users.delete');
+            $canViewDept = $actor->can('departments.view');
+            $canManageRoles = $actor->can('roles.manage');
+            $usersColspan = ($canEditUser || $canDeleteUser) ? 5 : 4;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -62,20 +70,37 @@
                             <th class="py-3.5 px-5 font-bold">الدور الوظيفي</th>
                             <th class="py-3.5 px-5 font-bold">القسم / المواد</th>
                             <th class="py-3.5 px-5 font-bold text-center">الحالة</th>
-                            <th class="py-3.5 px-5 font-bold text-center">الإجراءات</th>
+                            @if($canEditUser || $canDeleteUser)
+                                <th class="py-3.5 px-5 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
                         @forelse($users as $user)
                             @php
-                                $roleName = $user->roles->first()?->name ?? $user->role ?? '—';
+                                $roleModel = $user->roles->first();
+                                $roleName = $roleModel?->name ?? $user->role ?? '—';
                                 $roleLabel = $roleLabels[$roleName] ?? $roleName;
                                 $isSelf = $user->id === auth()->id();
+                                $roleBadgeClass = match ($roleName) {
+                                    'admin' => 'bg-rose-50 text-rose-700 border border-rose-200',
+                                    'coordinator' => 'bg-indigo-50 text-indigo-700 border border-indigo-200',
+                                    'lecturer' => 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+                                    default => 'bg-amber-50 text-amber-700 border border-amber-200',
+                                };
                             @endphp
                             <tr class="hover:bg-slate-50/70 transition">
                                 <td class="py-3.5 px-5">
                                     <div class="font-bold text-slate-800">
-                                        {{ $user->name }}
+                                        @if($canEditUser)
+                                            <a href="{{ route('dashboard.users.edit', $user->id) }}"
+                                               title="تعديل بيانات المستخدم"
+                                               class="hover:text-indigo-600 hover:underline transition">
+                                                {{ $user->name }}
+                                            </a>
+                                        @else
+                                            <span>{{ $user->name }}</span>
+                                        @endif
                                         @if($isSelf)
                                             <span class="mr-1 px-2 py-0.5 text-[10px] rounded-full bg-slate-100 text-slate-600">أنت</span>
                                         @endif
@@ -84,19 +109,27 @@
                                 </td>
 
                                 <td class="py-3.5 px-5">
-                                    @if($roleName === 'admin')
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">{{ $roleLabel }}</span>
-                                    @elseif($roleName === 'coordinator')
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{{ $roleLabel }}</span>
-                                    @elseif($roleName === 'lecturer')
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">{{ $roleLabel }}</span>
+                                    @if($roleModel && $canManageRoles)
+                                        <a href="{{ route('dashboard.roles.edit', $roleModel->id) }}"
+                                           title="تعديل صلاحيات الدور"
+                                           class="inline-block px-2.5 py-1 rounded-full text-xs font-bold {{ $roleBadgeClass }} hover:opacity-85 hover:ring-2 hover:ring-indigo-300/60 transition cursor-pointer">
+                                            {{ $roleLabel }}
+                                        </a>
                                     @else
-                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">{{ $roleLabel }}</span>
+                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $roleBadgeClass }}">{{ $roleLabel }}</span>
                                     @endif
                                 </td>
 
                                 <td class="py-3.5 px-5 text-xs">
-                                    <div class="font-bold text-slate-700">{{ $user->department->name ?? 'على مستوى الكلية' }}</div>
+                                    @if($user->department && $canViewDept)
+                                        <a href="{{ route('dashboard.departments.show', $user->department->id) }}"
+                                           title="عرض تفاصيل القسم"
+                                           class="font-bold text-slate-700 hover:text-indigo-600 hover:underline transition inline-block">
+                                            {{ $user->department->name }}
+                                        </a>
+                                    @else
+                                        <div class="font-bold text-slate-700">{{ $user->department?->name ?? 'على مستوى الكلية' }}</div>
+                                    @endif
                                     @if($roleName === 'lecturer')
                                         <div class="text-slate-500 mt-0.5">المواد المسندة: {{ $user->subjects_count }}</div>
                                     @endif
@@ -106,46 +139,54 @@
                                     @if($isSelf)
                                         <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">نشط</span>
                                     @else
-                                        <button type="button"
-                                            class="js-toggle-active px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer {{ $user->is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200' }}"
-                                            data-url="{{ route('dashboard.users.toggle-status', $user->id) }}"
-                                            title="انقر لتغيير حالة الحساب">
-                                            {{ $user->is_active ? 'نشط' : 'معطّل' }}
-                                        </button>
+                                        @if($canEditUser)
+                                            <button type="button"
+                                                class="js-toggle-active px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer {{ $user->is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200' }}"
+                                                data-url="{{ route('dashboard.users.toggle-status', $user->id) }}"
+                                                title="انقر لتغيير حالة الحساب">
+                                                {{ $user->is_active ? 'نشط' : 'معطّل' }}
+                                            </button>
+                                        @else
+                                            <span class="px-3 py-1 rounded-full text-xs font-bold border {{ $user->is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200' }}">
+                                                {{ $user->is_active ? 'نشط' : 'معطّل' }}
+                                            </span>
+                                        @endif
                                     @endif
                                 </td>
 
-                                <td class="py-3.5 px-5 text-center">
-                                    <div class="inline-flex items-center gap-3">
-                                        @can('users.edit')
-                                            <a href="{{ route('dashboard.users.edit', $user->id) }}"
-                                                class="text-indigo-600 hover:text-indigo-800 text-xs font-bold" title="تعديل">
-                                                <i class="fa-solid fa-pen-to-square"></i>
-                                            </a>
-                                        @endcan
+                                @if($canEditUser || $canDeleteUser)
+                                    <td class="py-3.5 px-5 text-center">
+                                        <div class="inline-flex items-center gap-3">
+                                            @if($canEditUser)
+                                                <a href="{{ route('dashboard.users.edit', $user->id) }}"
+                                                    class="text-indigo-600 hover:text-indigo-800 text-xs font-bold" title="تعديل">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </a>
+                                            @endif
 
-                                        @can('users.delete')
-                                            @unless($isSelf)
-                                                <form action="{{ route('dashboard.users.destroy', $user->id) }}"
-                                                    method="POST"
-                                                    class="js-ajax-delete inline-block"
-                                                    data-item-name="المستخدم {{ $user->name }}"
-                                                    data-counter="#users-count"
-                                                    data-empty-text="لا يوجد مستخدمون مطابقون للبحث.">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="text-rose-500 hover:text-rose-700" title="حذف المستخدم">
-                                                        <i class="fa-solid fa-trash"></i>
-                                                    </button>
-                                                </form>
-                                            @endunless
-                                        @endcan
-                                    </div>
-                                </td>
+                                            @if($canDeleteUser)
+                                                @unless($isSelf)
+                                                    <form action="{{ route('dashboard.users.destroy', $user->id) }}"
+                                                        method="POST"
+                                                        class="js-ajax-delete inline-block"
+                                                        data-item-name="المستخدم {{ $user->name }}"
+                                                        data-counter="#users-count"
+                                                        data-empty-text="لا يوجد مستخدمون مطابقون للبحث.">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="text-rose-500 hover:text-rose-700" title="حذف المستخدم">
+                                                            <i class="fa-solid fa-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                @endunless
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-10 text-center text-slate-400">لا يوجد مستخدمون لعرضهم.</td>
+                                <td colspan="{{ $usersColspan }}" class="py-10 text-center text-slate-400">لا يوجد مستخدمون لعرضهم.</td>
                             </tr>
                         @endforelse
                     </tbody>

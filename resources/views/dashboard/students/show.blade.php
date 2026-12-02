@@ -42,10 +42,12 @@
                 </div>
 
                 <div class="flex items-center gap-3 shrink-0">
-                    <a href="{{ route('dashboard.students.edit', $student->id) }}"
-                        class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
-                        <i class="fa-solid fa-pen-to-square"></i> تعديل البيانات
-                    </a>
+                    @can('students.edit')
+                        <a href="{{ route('dashboard.students.edit', $student->id) }}"
+                            class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                            <i class="fa-solid fa-pen-to-square"></i> تعديل البيانات
+                        </a>
+                    @endcan
                     <a href="{{ route('dashboard.students.index') }}"
                         class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
                         <i class="fa-solid fa-arrow-right"></i> عودة للقائمة
@@ -54,19 +56,39 @@
             </div>
 
             <!-- تفاصيل إضافية (القسم، المرحلة، الدراسة) -->
+            @php
+                $canViewDept = auth()->user()->can('departments.view');
+                $canViewStage = auth()->user()->can('stages.view');
+            @endphp
             <div
                 class="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-100 bg-slate-50/60 text-sm">
                 <div class="p-4 text-center">
                     <span class="block text-xs text-slate-400 font-medium">القسم العلمي</span>
-                    <span class="font-bold text-slate-800 mt-1 block">
-                        {{ $student->department->name ?? '— غير محدد —' }}
-                    </span>
+                    @if ($student->department && $canViewDept)
+                        <a href="{{ route('dashboard.departments.show', $student->department->id) }}"
+                            title="عرض تفاصيل القسم"
+                            class="font-bold text-slate-800 mt-1 inline-block hover:text-indigo-600 hover:underline transition">
+                            {{ $student->department->name }}
+                        </a>
+                    @else
+                        <span class="font-bold text-slate-800 mt-1 block">
+                            {{ $student->department?->name ?? '— غير محدد —' }}
+                        </span>
+                    @endif
                 </div>
                 <div class="p-4 text-center">
                     <span class="block text-xs text-slate-400 font-medium">المرحلة الدراسية</span>
-                    <span class="font-bold text-indigo-600 mt-1 block">
-                        {{ $student->stage->name ?? 'المرحلة الأولى' }}
-                    </span>
+                    @if ($student->stage && $canViewStage)
+                        <a href="{{ route('dashboard.stages.show', $student->stage->id) }}"
+                            title="عرض تفاصيل المرحلة"
+                            class="font-bold text-indigo-600 mt-1 inline-block hover:underline transition">
+                            {{ $student->stage->name }}
+                        </a>
+                    @else
+                        <span class="font-bold text-indigo-600 mt-1 block">
+                            {{ $student->stage?->name ?? 'المرحلة الأولى' }}
+                        </span>
+                    @endif
                 </div>
                 <div class="p-4 text-center">
                     <span class="block text-xs text-slate-400 font-medium">نوع الدراسة</span>
@@ -150,20 +172,22 @@
                                         {{ $sample->created_at ? $sample->created_at->format('m-d H:i') : '—' }}
                                     </span>
 
-                                    <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}" method="POST"
-                                        class="js-ajax-delete"
-                                        data-remove=".js-sample-card"
-                                        data-counter="#samples-count, #samples-count-{{ $sample->level }}"
-                                        data-list-container="#samples-grid"
-                                        data-empty-state="#samples-empty-state"
-                                        data-confirm-title="حذف عينة وجه"
-                                        data-confirm-message="هل تريد حذف هذه العينة من بصمات الطالب؟">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="text-red-500 hover:text-red-700" title="حذف العينة">
-                                            <i class="fa-solid fa-trash"></i>
-                                        </button>
-                                    </form>
+                                    @can('face_samples.delete')
+                                        <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}" method="POST"
+                                            class="js-ajax-delete"
+                                            data-remove=".js-sample-card"
+                                            data-counter="#samples-count, #samples-count-{{ $sample->level }}"
+                                            data-list-container="#samples-grid"
+                                            data-empty-state="#samples-empty-state"
+                                            data-confirm-title="حذف عينة وجه"
+                                            data-confirm-message="هل تريد حذف هذه العينة من بصمات الطالب؟">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-red-500 hover:text-red-700" title="حذف العينة">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        </form>
+                                    @endcan
                                 </div>
                             </div>
                         @endforeach

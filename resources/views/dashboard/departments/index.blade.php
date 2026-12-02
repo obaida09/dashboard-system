@@ -64,15 +64,24 @@
                     @endif
                 </form>
 
-                <a href="{{ route('dashboard.departments.create') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>إضافة قسم جديد</span>
-                </a>
+                @can('departments.manage')
+                    <a href="{{ route('dashboard.departments.create') }}"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>إضافة قسم جديد</span>
+                    </a>
+                @endcan
             </div>
         </div>
 
         <!-- جدول الأقسام -->
+        @php
+            $deptUser = auth()->user();
+            $canViewDept = $deptUser->can('departments.view');
+            $canManageDept = $deptUser->can('departments.manage');
+            $canViewStudent = $deptUser->can('students.view');
+            $departmentsColspan = ($canViewDept || $canManageDept) ? 7 : 6;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -84,7 +93,9 @@
                             <th class="py-4 px-6 font-bold">رئيس / مقرر القسم</th>
                             <th class="py-4 px-6 font-bold">عدد الطلاب</th>
                             <th class="py-4 px-6 font-bold">الحالة</th>
-                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @if ($canViewDept || $canManageDept)
+                                <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
@@ -99,7 +110,15 @@
                                             <i class="fa-solid fa-microchip"></i>
                                         </div>
                                         <div>
-                                            <p class="font-bold text-slate-800">{{ $department->name }}</p>
+                                            @if ($canViewDept)
+                                                <a href="{{ route('dashboard.departments.show', $department->id) }}"
+                                                    title="عرض تفاصيل القسم"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                                    {{ $department->name }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">{{ $department->name }}</p>
+                                            @endif
                                             <p class="text-xs text-slate-400 truncate max-w-xs">
                                                 {{ $department->description ?? 'لا يوجد وصف' }}</p>
                                         </div>
@@ -118,11 +137,20 @@
                                 </td>
 
                                 <td class="py-4 px-6">
-                                    <span
-                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">
-                                        <i class="fa-solid fa-users text-[10px]"></i>
-                                        {{ $department->students_count }} طالب
-                                    </span>
+                                    @if ($canViewStudent)
+                                        <a href="{{ route('dashboard.students.index', ['department_id' => $department->id]) }}"
+                                            title="عرض طلاب هذا القسم"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:opacity-85 hover:ring-2 hover:ring-indigo-300/60 transition cursor-pointer">
+                                            <i class="fa-solid fa-users text-[10px]"></i>
+                                            {{ $department->students_count }} طالب
+                                        </a>
+                                    @else
+                                        <span
+                                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">
+                                            <i class="fa-solid fa-users text-[10px]"></i>
+                                            {{ $department->students_count }} طالب
+                                        </span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6">
@@ -139,38 +167,44 @@
                                     @endif
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <div class="flex items-center justify-center gap-2">
-                                        <!-- زر استعراض القسم وطلابه -->
-                                        <a href="{{ route('dashboard.departments.show', $department->id) }}"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-600 text-sky-600 hover:text-white rounded-lg text-xs font-bold transition"
-                                            title="عرض تفاصيل القسم والطلاب">
-                                            <i class="fa-solid fa-eye"></i>
-                                            <span>التفاصيل</span>
-                                        </a>
-                                        <a href="{{ route('dashboard.departments.edit', $department->id) }}"
-                                            class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
-                                            title="تعديل">
-                                            <i class="fa-solid fa-pen-to-square"></i>
-                                        </a>
+                                @if ($canViewDept || $canManageDept)
+                                    <td class="py-4 px-6 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            <!-- زر استعراض القسم وطلابه -->
+                                            @if ($canViewDept)
+                                                <a href="{{ route('dashboard.departments.show', $department->id) }}"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-600 text-sky-600 hover:text-white rounded-lg text-xs font-bold transition"
+                                                    title="عرض تفاصيل القسم والطلاب">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                    <span>التفاصيل</span>
+                                                </a>
+                                            @endif
+                                            @if ($canManageDept)
+                                                <a href="{{ route('dashboard.departments.edit', $department->id) }}"
+                                                    class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+                                                    title="تعديل">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </a>
 
-                                        <form action="{{ route('dashboard.departments.destroy', $department->id) }}"
-                                            method="POST" class="js-ajax-delete inline-block"
-                                            data-item-name="قسم {{ $department->name }}" data-counter="#departments-count"
-                                            data-empty-text="لا توجد أقسام علمية مضافة حالياً.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
-                                                title="حذف القسم">
-                                                <i class="fa-solid fa-trash"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                                                <form action="{{ route('dashboard.departments.destroy', $department->id) }}"
+                                                    method="POST" class="js-ajax-delete inline-block"
+                                                    data-item-name="قسم {{ $department->name }}" data-counter="#departments-count"
+                                                    data-empty-text="لا توجد أقسام علمية مضافة حالياً.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
+                                                        title="حذف القسم">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-16 text-center">
+                                <td colspan="{{ $departmentsColspan }}" class="py-16 text-center">
                                     <div class="max-w-sm mx-auto">
                                         <div
                                             class="w-16 h-16 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4">
@@ -179,11 +213,13 @@
                                         <h4 class="text-base font-bold text-slate-700">لا توجد أقسام علمية مضافة بعد</h4>
                                         <p class="text-xs text-slate-400 mt-1 mb-5">ابدأ بإضافة الأقسام العلمية للكلية لربط
                                             الطلاب والمراحل الدراسية بها.</p>
-                                        <a href="{{ route('dashboard.departments.create') }}"
-                                            class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
-                                            <i class="fa-solid fa-plus"></i>
-                                            <span>إضافة أول قسم علمي</span>
-                                        </a>
+                                        @can('departments.manage')
+                                            <a href="{{ route('dashboard.departments.create') }}"
+                                                class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
+                                                <i class="fa-solid fa-plus"></i>
+                                                <span>إضافة أول قسم علمي</span>
+                                            </a>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

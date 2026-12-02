@@ -177,16 +177,18 @@
                                     </span>
 
                                     <!-- زر حذف عينة محددة -->
-                                    <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}"
-                                        method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذه العينة؟');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit"
-                                            class="text-rose-500 hover:text-rose-700 font-bold transition"
-                                            title="حذف العينة">
-                                            <i class="fa-solid fa-trash-can"></i>
-                                        </button>
-                                    </form>
+                                    @can('face_samples.delete')
+                                        <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}"
+                                            method="POST" onsubmit="return confirm('هل أنت متأكد من حذف هذه العينة؟');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                class="text-rose-500 hover:text-rose-700 font-bold transition"
+                                                title="حذف العينة">
+                                                <i class="fa-solid fa-trash-can"></i>
+                                            </button>
+                                        </form>
+                                    @endcan
                                 </div>
                             </div>
                         @endforeach

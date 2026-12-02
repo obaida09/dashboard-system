@@ -353,10 +353,67 @@
                             <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-950">مجدولة</span>
                         @endif
                     </div>
-                    <p class="text-xs text-slate-300 mt-2">
-                        المادة: <span class="text-white font-bold">{{ $lecture->subject->name ?? '' }}</span>
-                        — القاعة: <span class="text-indigo-300 font-bold">{{ $lecture->classroom->name ?? '' }}</span>
-                        — التدريسي: <span class="text-white font-bold">{{ $lecture->teacher_name ?: 'غير محدد' }}</span>
+                    @php
+                        $lecUser = auth()->user();
+                        $canViewSubject = $lecUser->can('subjects.view');
+                        $canViewDept = $lecUser->can('departments.view');
+                        $canViewStage = $lecUser->can('stages.view');
+                        $canViewClassroom = $lecUser->can('classrooms.view');
+                    @endphp
+                    <p class="text-xs text-slate-300 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>
+                            المادة:
+                            @if ($lecture->subject && $canViewSubject)
+                                <a href="{{ route('dashboard.subjects.show', $lecture->subject->id) }}"
+                                    title="عرض تفاصيل المادة"
+                                    class="text-white font-bold hover:text-indigo-300 hover:underline transition">
+                                    {{ $lecture->subject->name }}
+                                </a>
+                            @else
+                                <span class="text-white font-bold">{{ $lecture->subject?->name ?? '—' }}</span>
+                            @endif
+                        </span>
+                        <span>—</span>
+                        <span>
+                            القسم:
+                            @if ($lecture->department && $canViewDept)
+                                <a href="{{ route('dashboard.departments.show', $lecture->department->id) }}"
+                                    title="عرض تفاصيل القسم"
+                                    class="text-indigo-200 font-bold hover:text-white hover:underline transition">
+                                    {{ $lecture->department->name }}
+                                </a>
+                            @else
+                                <span class="text-indigo-200 font-bold">{{ $lecture->department?->name ?? '—' }}</span>
+                            @endif
+                        </span>
+                        <span>—</span>
+                        <span>
+                            المرحلة:
+                            @if ($lecture->stage && $canViewStage)
+                                <a href="{{ route('dashboard.stages.show', $lecture->stage->id) }}"
+                                    title="عرض تفاصيل المرحلة"
+                                    class="text-indigo-200 font-bold hover:text-white hover:underline transition">
+                                    {{ $lecture->stage->name }}
+                                </a>
+                            @else
+                                <span class="text-indigo-200 font-bold">{{ $lecture->stage?->name ?? '—' }}</span>
+                            @endif
+                        </span>
+                        <span>—</span>
+                        <span>
+                            القاعة:
+                            @if ($lecture->classroom_id && $lecture->classroom && $canViewClassroom)
+                                <a href="{{ route('dashboard.classrooms.index', ['search' => $lecture->classroom->name]) }}"
+                                    title="عرض القاعة في قائمة القاعات"
+                                    class="text-indigo-300 font-bold hover:text-white hover:underline transition">
+                                    {{ $lecture->classroom->name }}
+                                </a>
+                            @else
+                                <span class="text-indigo-300 font-bold">{{ $lecture->classroom?->name ?? '—' }}</span>
+                            @endif
+                        </span>
+                        <span>—</span>
+                        <span>التدريسي: <span class="text-white font-bold">{{ $lecture->teacher_name ?: 'غير محدد' }}</span></span>
                     </p>
                 </div>
 
@@ -495,7 +552,8 @@
                                 <td class="py-3.5 px-6 font-bold text-slate-800">
                                     @if ($att->student && $canViewStudent)
                                         <a href="{{ route('dashboard.students.show', $att->student->id) }}"
-                                            class="hover:underline">
+                                            title="عرض ملف الطالب"
+                                            class="hover:text-indigo-600 hover:underline transition">
                                             {{ $att->student->name }}
                                         </a>
                                     @else

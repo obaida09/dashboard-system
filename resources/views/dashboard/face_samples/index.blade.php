@@ -55,57 +55,59 @@
     </div>
 
     <!-- 2. أداة دمج الطلاب المكررين (Collapsible Panel) -->
-    <div class="bg-gradient-to-l from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-5 text-white shadow-md">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-center gap-3.5">
-                <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-400 text-lg shrink-0">
-                    <i class="fa-solid fa-code-merge"></i>
+    @can('face_samples.delete')
+        <div class="bg-gradient-to-l from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-5 text-white shadow-md">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-400 text-lg shrink-0">
+                        <i class="fa-solid fa-code-merge"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-extrabold">أداة دمج الهويات المكررة (Merge Duplicate Students)</h3>
+                        <p class="text-xs text-slate-300 mt-0.5">إذا سجلت الكاميرا طالباً مرتين باسم افتراضي مختلف، يمكنك دمج بصماتهما في ملف واحد.</p>
+                    </div>
                 </div>
-                <div>
-                    <h3 class="text-sm font-extrabold">أداة دمج الهويات المكررة (Merge Duplicate Students)</h3>
-                    <p class="text-xs text-slate-300 mt-0.5">إذا سجلت الكاميرا طالباً مرتين باسم افتراضي مختلف، يمكنك دمج بصماتهما في ملف واحد.</p>
-                </div>
-            </div>
-            <button @click="mergeModalOpen = !mergeModalOpen"
-                    class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl transition shrink-0 flex items-center gap-2">
-                <i class="fa-solid fa-wand-magic-sparkles"></i>
-                <span x-text="mergeModalOpen ? 'إغلاق أداة الدمج' : 'فتح أداة الدمج'"></span>
-            </button>
-        </div>
-
-        <!-- نموذج الدمج المنسدل -->
-        <form x-show="mergeModalOpen" x-cloak action="{{ route('dashboard.face-samples.merge') }}" method="POST"
-              class="mt-5 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-            @csrf
-            <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">1. الطالب المكرر (سيتم نقل بصماته وحذفه):</label>
-                <select name="source_student_id" required class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white outline-none">
-                    <option value="">— اختر السجل المكرر —</option>
-                    @foreach($students as $st)
-                        <option value="{{ $st->id }}">#{{ $st->id }} - {{ $st->name }} {{$st->is_default ? '(افتراضي)' : '' }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">2. الطالب الأصلي المعتمد (تُنقل البصمات إليه):</label>
-                <select name="target_student_id" required class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white outline-none">
-                    <option value="">— اختر الطالب الأصلي —</option>
-                    @foreach($students as $st)
-                        <option value="{{ $st->id }}">#{{ $st->id }} - {{ $st->name }} {{ !$st->is_default ? '(معتمد)' : '' }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div>
-                <button type="submit" onclick="return confirm('هل أنت متأكد من نقل كافة البصمات وحذف السجل المكرر؟');"
-                        class="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-check-double"></i>
-                    <span>تنفيذ الدمج ونقل البصمات</span>
+                <button @click="mergeModalOpen = !mergeModalOpen"
+                        class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl transition shrink-0 flex items-center gap-2">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <span x-text="mergeModalOpen ? 'إغلاق أداة الدمج' : 'فتح أداة الدمج'"></span>
                 </button>
             </div>
-        </form>
-    </div>
+
+            <!-- نموذج الدمج المنسدل -->
+            <form x-show="mergeModalOpen" x-cloak action="{{ route('dashboard.face-samples.merge') }}" method="POST"
+                  class="mt-5 pt-5 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                @csrf
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">1. الطالب المكرر (سيتم نقل بصماته وحذفه):</label>
+                    <select name="source_student_id" required class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white outline-none">
+                        <option value="">— اختر السجل المكرر —</option>
+                        @foreach($students as $st)
+                            <option value="{{ $st->id }}">#{{ $st->id }} - {{ $st->name }} {{$st->is_default ? '(افتراضي)' : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">2. الطالب الأصلي المعتمد (تُنقل البصمات إليه):</label>
+                    <select name="target_student_id" required class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white outline-none">
+                        <option value="">— اختر الطالب الأصلي —</option>
+                        @foreach($students as $st)
+                            <option value="{{ $st->id }}">#{{ $st->id }} - {{ $st->name }} {{ !$st->is_default ? '(معتمد)' : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <button type="submit" onclick="return confirm('هل أنت متأكد من نقل كافة البصمات وحذف السجل المكرر؟');"
+                            class="w-full py-2.5 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>تنفيذ الدمج ونقل البصمات</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    @endcan
 
     <!-- 3. شريط الفلترة والبحث -->
     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -162,15 +164,32 @@
 
     <!-- 4. شبكة عرض بطاقات الوجوه (Face Gallery Grid) -->
     @if($samples->count() > 0)
+        @php
+            $fsUser = auth()->user();
+            $canViewStudent = $fsUser->can('students.view');
+            $canViewDept = $fsUser->can('departments.view');
+            $canViewStage = $fsUser->can('stages.view');
+            $canDeleteSample = $fsUser->can('face_samples.delete');
+        @endphp
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             @foreach($samples as $sample)
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden hover:shadow-md transition group flex flex-col justify-between">
                     <div>
                         <!-- صورة الوجه الملتقطة + شارة المسافة -->
                         <div class="relative h-48 bg-slate-900 overflow-hidden">
-                            <img src="{{ route('dashboard.face-samples.image', $sample->id) }}"
-                                 alt="Face Sample #{{ $sample->id }}"
-                                 class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            @if($sample->student && $canViewStudent)
+                                <a href="{{ route('dashboard.students.show', $sample->student->id) }}"
+                                   title="عرض ملف الطالب"
+                                   class="block w-full h-full">
+                                    <img src="{{ route('dashboard.face-samples.image', $sample->id) }}"
+                                         alt="Face Sample #{{ $sample->id }}"
+                                         class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                                </a>
+                            @else
+                                <img src="{{ route('dashboard.face-samples.image', $sample->id) }}"
+                                     alt="Face Sample #{{ $sample->id }}"
+                                     class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                            @endif
 
                             <!-- شارة المستوى (قريب / متوسط / بعيد) -->
                             <div class="absolute top-3 right-3">
@@ -199,14 +218,39 @@
                         <div class="p-4">
                             @if($sample->student)
                                 <div class="flex items-center justify-between">
-                                    <a href="{{ route('dashboard.students.edit', $sample->student->id) }}"
-                                       class="font-extrabold text-slate-800 hover:text-indigo-600 text-sm truncate">
-                                        {{ $sample->student->name }}
-                                    </a>
+                                    @if($canViewStudent)
+                                        <a href="{{ route('dashboard.students.show', $sample->student->id) }}"
+                                           title="عرض ملف الطالب"
+                                           class="font-extrabold text-slate-800 hover:text-indigo-600 hover:underline transition text-sm truncate">
+                                            {{ $sample->student->name }}
+                                        </a>
+                                    @else
+                                        <span class="font-extrabold text-slate-800 text-sm truncate">
+                                            {{ $sample->student->name }}
+                                        </span>
+                                    @endif
                                     <span class="text-xs font-mono text-slate-400">#{{ $sample->student->id }}</span>
                                 </div>
                                 <p class="text-xs text-slate-500 mt-1">
-                                    {{ $sample->student->department->name ?? 'بدون قسم' }} — {{ $sample->student->stage->name ?? 'بدون مرحلة' }}
+                                    @if($sample->student->department && $canViewDept)
+                                        <a href="{{ route('dashboard.departments.show', $sample->student->department->id) }}"
+                                           title="عرض تفاصيل القسم"
+                                           class="hover:text-indigo-600 hover:underline transition">
+                                            {{ $sample->student->department->name }}
+                                        </a>
+                                    @else
+                                        <span>{{ $sample->student->department?->name ?? 'بدون قسم' }}</span>
+                                    @endif
+                                    —
+                                    @if($sample->student->stage && $canViewStage)
+                                        <a href="{{ route('dashboard.stages.show', $sample->student->stage->id) }}"
+                                           title="عرض تفاصيل المرحلة"
+                                           class="hover:text-indigo-600 hover:underline transition">
+                                            {{ $sample->student->stage->name }}
+                                        </a>
+                                    @else
+                                        <span>{{ $sample->student->stage?->name ?? 'بدون مرحلة' }}</span>
+                                    @endif
                                 </p>
                             @else
                                 <p class="text-sm font-bold text-rose-500">طالب محذوف</p>
@@ -221,15 +265,17 @@
                             {{ $sample->created_at ? $sample->created_at->format('Y-m-d H:i') : '—' }}
                         </span>
 
-                        <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}" method="POST"
-                              onsubmit="return confirm('هل أنت متأكد من حذف هذه البصمة؟');">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="text-slate-400 hover:text-rose-600 font-bold flex items-center gap-1 transition" title="حذف العينة المشوشة">
-                                <i class="fa-solid fa-trash-can"></i>
-                                <span>حذف</span>
-                            </button>
-                        </form>
+                        @if($canDeleteSample)
+                            <form action="{{ route('dashboard.face-samples.destroy', $sample->id) }}" method="POST"
+                                  onsubmit="return confirm('هل أنت متأكد من حذف هذه البصمة؟');">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="text-slate-400 hover:text-rose-600 font-bold flex items-center gap-1 transition" title="حذف العينة المشوشة">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>حذف</span>
+                                </button>
+                            </form>
+                        @endif
                     </div>
                 </div>
             @endforeach

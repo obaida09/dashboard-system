@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Lecture;
 use App\Models\Stage;
+use App\Models\Student;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -183,9 +184,31 @@ class SubjectController extends Controller
     public function show(Subject $subject)
     {
         $this->authorizeSubjectAccess($subject);
-        $subject->load('department');
 
-        return view('dashboard.subjects.show', compact('subject'));
+        $relations = ['department', 'teachers:id,name'];
+        if (method_exists(Subject::class, 'stage')) {
+            $relations[] = 'stage';
+        }
+        $subject->load($relations);
+
+        // جلب طلاب نفس القسم والمرحلة المرتبطين بالمادة (استبعاد الحسابات الافتراضية إن أردت)
+        $studentsQuery = Student::with('stage')
+            ->where('department_id', $subject->department_id);
+
+        if (! empty($subject->stage_id)) {
+            $studentsQuery->where('stage_id', $subject->stage_id);
+        }
+
+        $students = $studentsQuery->orderBy('name')->get();
+
+        // (اختياري) محاضرات هذه المادة إن كنت تعرضها في صفحة التفاصيل
+        $lectures = Lecture::where('subject_id', $subject->id)
+            ->with(['stage', 'classroom'])
+            ->latest()
+            ->take(10)
+            ->get();
+
+        return view('dashboard.subjects.show', compact('subject', 'students', 'lectures'));
     }
 
     /**

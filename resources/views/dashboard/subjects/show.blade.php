@@ -23,19 +23,46 @@
                             </span>
                         @endif
                     </div>
+                    @php
+                        $subjShowUser = auth()->user();
+                        $canViewDept = $subjShowUser->can('departments.view');
+                        $canViewStage = $subjShowUser->can('stages.view');
+                        $canViewStudent = $subjShowUser->can('students.view');
+                    @endphp
                     <p class="text-xs text-slate-300 mt-1.5">
-                        أستاذ المادة: <span class="font-bold text-white">{{ $subject->teacher_name ?: 'غير محدد' }}</span>
-                        — القسم: <span class="font-bold text-indigo-300">{{ $subject->department->name ?? '—' }}</span>
-                        ({{ $subject->stage->name ?? '—' }})
+                        أستاذ المادة: <span class="font-bold text-white">{{ $subject->teachers->first()?->name ?? 'غير محدد' }}</span>
+                        — القسم:
+                        @if($subject->department && $canViewDept)
+                            <a href="{{ route('dashboard.departments.show', $subject->department->id) }}"
+                               title="عرض تفاصيل القسم"
+                               class="font-bold text-indigo-300 hover:text-white hover:underline transition">
+                                {{ $subject->department->name }}
+                            </a>
+                        @else
+                            <span class="font-bold text-indigo-300">{{ $subject->department?->name ?? '—' }}</span>
+                        @endif
+                        (
+                        @if($subject->stage && $canViewStage)
+                            <a href="{{ route('dashboard.stages.show', $subject->stage->id) }}"
+                               title="عرض تفاصيل المرحلة"
+                               class="hover:text-white hover:underline transition">
+                                {{ $subject->stage->name }}
+                            </a>
+                        @else
+                            <span>{{ $subject->stage?->name ?? '—' }}</span>
+                        @endif
+                        )
                     </p>
                 </div>
             </div>
 
             <div class="flex items-center gap-2.5">
-                <a href="{{ route('dashboard.subjects.edit', $subject->id) }}"
-                   class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
-                    <i class="fa-solid fa-pen-to-square"></i> تعديل المادة
-                </a>
+                @can('subjects.manage')
+                    <a href="{{ route('dashboard.subjects.edit', $subject->id) }}"
+                       class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl transition flex items-center gap-2">
+                        <i class="fa-solid fa-pen-to-square"></i> تعديل المادة
+                    </a>
+                @endcan
                 <a href="{{ route('dashboard.subjects.index') }}"
                    class="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
                     <i class="fa-solid fa-arrow-right"></i> عودة
@@ -56,7 +83,7 @@
             </div>
             <div class="p-4">
                 <span class="block text-xs text-slate-400">الطلاب المشمولون بالمادة</span>
-                <span class="font-extrabold text-emerald-600 text-lg mt-0.5 block">{{ $students->total() }} طالب</span>
+                <span class="font-extrabold text-emerald-600 text-lg mt-0.5 block">{{ $students->count() }} طالب</span>
             </div>
         </div>
     </div>
@@ -91,7 +118,17 @@
                     @forelse($students as $student)
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-3.5 px-6 font-mono text-slate-500">#{{ $student->id }}</td>
-                            <td class="py-3.5 px-6 font-bold text-slate-800">{{ $student->name }}</td>
+                            <td class="py-3.5 px-6 font-bold text-slate-800">
+                                @if($canViewStudent)
+                                    <a href="{{ route('dashboard.students.show', $student->id) }}"
+                                       title="عرض ملف الطالب"
+                                       class="hover:text-indigo-600 hover:underline transition">
+                                        {{ $student->name }}
+                                    </a>
+                                @else
+                                    <span>{{ $student->name }}</span>
+                                @endif
+                            </td>
                             <td class="py-3.5 px-6 font-mono text-xs text-slate-600">{{ $student->university_id ?: '—' }}</td>
                             <td class="py-3.5 px-6 text-xs">{{ $student->study_type === 'evening' ? 'مسائي' : 'صباحي' }}</td>
                             <td class="py-3.5 px-6">

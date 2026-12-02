@@ -44,7 +44,7 @@ class DepartmentController extends Controller
      */
     public function show(Request $request, Department $department)
     {
-        $query = $department->students();
+        $query = $department->students()->with('stage');
 
         // 1. البحث داخل طلاب هذا القسم بالاسم أو الرقم الجامعي
         if ($request->filled('search')) {

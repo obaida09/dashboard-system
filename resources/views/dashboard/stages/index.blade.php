@@ -77,15 +77,25 @@
                     @endif
                 </form>
 
-                <a href="{{ route('dashboard.stages.create') }}"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>إضافة مرحلة جديدة</span>
-                </a>
+                @can('stages.manage')
+                    <a href="{{ route('dashboard.stages.create') }}"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>إضافة مرحلة جديدة</span>
+                    </a>
+                @endcan
             </div>
         </div>
 
         <!-- جدول المراحل -->
+        @php
+            $stgUser = auth()->user();
+            $canViewStage = $stgUser->can('stages.view');
+            $canManageStage = $stgUser->can('stages.manage');
+            $canViewDept = $stgUser->can('departments.view');
+            $canViewStudent = $stgUser->can('students.view');
+            $stagesColspan = ($canViewStage || $canManageStage) ? 8 : 7;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -98,7 +108,9 @@
                             <th class="py-4 px-6 font-bold">السنة الدراسية</th>
                             <th class="py-4 px-6 font-bold">عدد الطلاب</th>
                             <th class="py-4 px-6 font-bold">الحالة</th>
-                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @if ($canViewStage || $canManageStage)
+                                <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
@@ -113,7 +125,15 @@
                                             L{{ $stage->level }}
                                         </div>
                                         <div>
-                                            <p class="font-bold text-slate-800">{{ $stage->name }}</p>
+                                            @if ($canViewStage)
+                                                <a href="{{ route('dashboard.stages.show', $stage->id) }}"
+                                                    title="عرض تفاصيل المرحلة"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                                    {{ $stage->name }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">{{ $stage->name }}</p>
+                                            @endif
                                             <span class="text-xs text-slate-400">
                                                 {{ $stage->group_name ? 'الشعبة / الكروب: ' . $stage->group_name : 'عام (جميع الشعب)' }}
                                             </span>
@@ -128,10 +148,15 @@
                                 </td>
 
                                 <td class="py-4 px-6 font-medium text-slate-700">
-                                    <a href="{{ $stage->department_id ? route('dashboard.departments.show', $stage->department_id) : '#' }}"
-                                        class="hover:underline">
-                                        {{ $stage->department->name ?? '— عام لجميع الأقسام —' }}
-                                    </a>
+                                    @if ($stage->department && $canViewDept)
+                                        <a href="{{ route('dashboard.departments.show', $stage->department->id) }}"
+                                            title="عرض تفاصيل القسم"
+                                            class="hover:text-indigo-600 hover:underline transition">
+                                            {{ $stage->department->name }}
+                                        </a>
+                                    @else
+                                        <span>{{ $stage->department?->name ?? '— عام لجميع الأقسام —' }}</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6 font-mono text-xs text-slate-500">
@@ -139,11 +164,20 @@
                                 </td>
 
                                 <td class="py-4 px-6">
-                                    <span
-                                        class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">
-                                        <i class="fa-solid fa-users text-[10px]"></i>
-                                        {{ $stage->students_count }} طالب
-                                    </span>
+                                    @if ($canViewStudent)
+                                        <a href="{{ route('dashboard.students.index', ['stage_id' => $stage->id]) }}"
+                                            title="عرض طلاب هذه المرحلة"
+                                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:opacity-85 hover:ring-2 hover:ring-indigo-300/60 transition cursor-pointer">
+                                            <i class="fa-solid fa-users text-[10px]"></i>
+                                            {{ $stage->students_count ?? 0 }} طالب
+                                        </a>
+                                    @else
+                                        <span
+                                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">
+                                            <i class="fa-solid fa-users text-[10px]"></i>
+                                            {{ $stage->students_count ?? 0 }} طالب
+                                        </span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6">
@@ -158,38 +192,44 @@
                                     @endif
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('dashboard.stages.show', $stage->id) }}"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-600 text-purple-600 hover:text-white rounded-lg text-xs font-bold transition"
-                                            title="عرض طلاب المرحلة">
-                                            <i class="fa-solid fa-eye"></i>
-                                            <span>التفاصيل</span>
-                                        </a>
+                                @if ($canViewStage || $canManageStage)
+                                    <td class="py-4 px-6 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            @if ($canViewStage)
+                                                <a href="{{ route('dashboard.stages.show', $stage->id) }}"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-600 text-purple-600 hover:text-white rounded-lg text-xs font-bold transition"
+                                                    title="عرض طلاب المرحلة">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                    <span>التفاصيل</span>
+                                                </a>
+                                            @endif
 
-                                        <a href="{{ route('dashboard.stages.edit', $stage->id) }}"
-                                            class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
-                                            title="تعديل">
-                                            <i class="fa-solid fa-pen-to-square"></i>
-                                        </a>
+                                            @if ($canManageStage)
+                                                <a href="{{ route('dashboard.stages.edit', $stage->id) }}"
+                                                    class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+                                                    title="تعديل">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </a>
 
-                                        <form action="{{ route('dashboard.stages.destroy', $stage->id) }}" method="POST"
-                                            class="js-ajax-delete inline-block" data-item-name="{{ $stage->name }}"
-                                            data-counter="#stages-count"
-                                            data-empty-text="لا توجد مراحل دراسية مضافة حالياً.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
-                                                title="حذف المرحلة">
-                                                <i class="fa-solid fa-trash"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                                                <form action="{{ route('dashboard.stages.destroy', $stage->id) }}" method="POST"
+                                                    class="js-ajax-delete inline-block" data-item-name="{{ $stage->name }}"
+                                                    data-counter="#stages-count"
+                                                    data-empty-text="لا توجد مراحل دراسية مضافة حالياً.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
+                                                        title="حذف المرحلة">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="py-16 text-center">
+                                <td colspan="{{ $stagesColspan }}" class="py-16 text-center">
                                     <div class="max-w-sm mx-auto">
                                         <div
                                             class="w-16 h-16 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4">
@@ -198,11 +238,13 @@
                                         <h4 class="text-base font-bold text-slate-700">لا توجد مراحل دراسية مضافة</h4>
                                         <p class="text-xs text-slate-400 mt-1 mb-5">قم بإضافة المراحل الدراسية (الأولى،
                                             الثانية، الثالثة، الرابعة) لتوزيع الطلاب عليها.</p>
-                                        <a href="{{ route('dashboard.stages.create') }}"
-                                            class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
-                                            <i class="fa-solid fa-plus"></i>
-                                            <span>إضافة أول مرحلة دراسية</span>
-                                        </a>
+                                        @can('stages.manage')
+                                            <a href="{{ route('dashboard.stages.create') }}"
+                                                class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
+                                                <i class="fa-solid fa-plus"></i>
+                                                <span>إضافة أول مرحلة دراسية</span>
+                                            </a>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

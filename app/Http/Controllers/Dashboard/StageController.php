@@ -92,7 +92,7 @@ class StageController extends Controller
     public function show(Stage $stage)
     {
         $this->authorizeStageAccess($stage);
-        $stage->load('department');
+        $stage->load('department', 'students');
 
         return view('dashboard.stages.show', compact('stage'));
     }

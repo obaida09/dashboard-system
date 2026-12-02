@@ -96,16 +96,27 @@
                         @endif
                     </form>
 
-                    <a href="{{ route('dashboard.students.create') }}"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
-                        <i class="fa-solid fa-plus"></i>
-                        <span>إضافة طالب</span>
-                    </a>
+                    @can('students.create')
+                        <a href="{{ route('dashboard.students.create') }}"
+                            class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>إضافة طالب</span>
+                        </a>
+                    @endcan
                 </div>
             </div>
         </div>
 
         <!-- 3. جدول بيانات الطلاب -->
+        @php
+            $authUser = auth()->user();
+            $canViewStudent = $authUser->can('students.view');
+            $canEditStudent = $authUser->can('students.edit');
+            $canDeleteStudent = $authUser->can('students.delete');
+            $canViewDept = $authUser->can('departments.view');
+            $canViewStage = $authUser->can('stages.view');
+            $studentsColspan = ($canViewStudent || $canEditStudent || $canDeleteStudent) ? 8 : 7;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -118,7 +129,9 @@
                             <th class="py-4 px-6 font-bold">المرحلة / الدراسة</th>
                             <th class="py-4 px-6 font-bold">حالة الهوية</th>
                             <th class="py-4 px-6 font-bold">تاريخ التسجيل</th>
-                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @if ($canViewStudent || $canEditStudent || $canDeleteStudent)
+                                <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
@@ -133,7 +146,15 @@
                                             {{ mb_substr($student->name, 0, 1) }}
                                         </div>
                                         <div>
-                                            <p class="font-bold text-slate-800">{{ $student->name }}</p>
+                                            @if ($canViewStudent)
+                                                <a href="{{ route('dashboard.students.show', $student->id) }}"
+                                                    title="عرض ملف الطالب"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition">
+                                                    {{ $student->name }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">{{ $student->name }}</p>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>
@@ -141,8 +162,16 @@
                                 <td class="py-4 px-6">
                                     <div class="flex items-center gap-3">
                                         <div>
-                                            <p class="font-bold text-slate-800">
-                                                {{ $student->department->name ?? 'بدون قسم محدد' }}</p>
+                                            @if ($student->department && $canViewDept)
+                                                <a href="{{ route('dashboard.departments.show', $student->department->id) }}"
+                                                    title="عرض تفاصيل القسم"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition">
+                                                    {{ $student->department->name }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">
+                                                    {{ $student->department?->name ?? 'بدون قسم محدد' }}</p>
+                                            @endif
                                         </div>
                                     </div>
                                 </td>
@@ -152,8 +181,16 @@
                                 </td>
 
                                 <td class="py-4 px-6">
-                                    <span
-                                        class="text-slate-700 font-medium">{{ $student->stage->name ?? 'غير محدد' }}</span>
+                                    @if ($student->stage && $canViewStage)
+                                        <a href="{{ route('dashboard.stages.show', $student->stage->id) }}"
+                                            title="عرض تفاصيل المرحلة"
+                                            class="text-slate-700 font-medium hover:text-indigo-600 hover:underline transition">
+                                            {{ $student->stage->name }}
+                                        </a>
+                                    @else
+                                        <span
+                                            class="text-slate-700 font-medium">{{ $student->stage?->name ?? 'غير محدد' }}</span>
+                                    @endif
                                     <span class="block text-xs text-slate-400">
                                         {{ $student->study_type === 'evening' ? 'دراسة مسائية' : 'دراسة صباحية' }}
                                     </span>
@@ -179,38 +216,46 @@
                                     {{ $student->created_at ? $student->created_at->format('Y-m-d') : 'غير متوفر' }}
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('dashboard.students.edit', $student->id) }}"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-lg text-xs font-bold transition">
-                                            <i class="fa-solid fa-pen-to-square"></i>
-                                            <span>{{ $student->is_default ? 'تثبيت الاسم' : 'تعديل' }}</span>
-                                        </a>
+                                @if ($canViewStudent || $canEditStudent || $canDeleteStudent)
+                                    <td class="py-4 px-6 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            @if ($canEditStudent)
+                                                <a href="{{ route('dashboard.students.edit', $student->id) }}"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-lg text-xs font-bold transition">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                    <span>{{ $student->is_default ? 'تثبيت الاسم' : 'تعديل' }}</span>
+                                                </a>
+                                            @endif
 
-                                        <!-- زر عرض الملف الشامل -->
-                                        <a href="{{ route('dashboard.students.show', $student->id) }}"
-                                            class="p-2 text-sky-600 hover:bg-sky-50 rounded-lg transition"
-                                            title="ملف الطالب الشامل">
-                                            <i class="fa-solid fa-eye"></i>
-                                        </a>
+                                            <!-- زر عرض الملف الشامل -->
+                                            @if ($canViewStudent)
+                                                <a href="{{ route('dashboard.students.show', $student->id) }}"
+                                                    class="p-2 text-sky-600 hover:bg-sky-50 rounded-lg transition"
+                                                    title="ملف الطالب الشامل">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                </a>
+                                            @endif
 
-                                        <form action="{{ route('dashboard.students.destroy', $student->id) }}" method="POST"
-                                            class="js-ajax-delete inline-block" data-item-name="{{ $student->name }}"
-                                            data-counter="#students-count" data-empty-text="لا يوجد طلاب مسجلون حالياً.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-red-600 hover:text-red-800"
-                                                title="حذف الطالب">
-                                                <!-- أبقِ نفس أيقونة الحذف الموجودة لديك -->
-                                                <i class="fa-solid fa-trash"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                                            @if ($canDeleteStudent)
+                                                <form action="{{ route('dashboard.students.destroy', $student->id) }}" method="POST"
+                                                    class="js-ajax-delete inline-block" data-item-name="{{ $student->name }}"
+                                                    data-counter="#students-count" data-empty-text="لا يوجد طلاب مسجلون حالياً.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-red-600 hover:text-red-800"
+                                                        title="حذف الطالب">
+                                                        <!-- أبقِ نفس أيقونة الحذف الموجودة لديك -->
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-16 text-center">
+                                <td colspan="{{ $studentsColspan }}" class="py-16 text-center">
                                     <div class="max-w-sm mx-auto">
                                         <div
                                             class="w-16 h-16 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center text-3xl mx-auto mb-4">
@@ -221,11 +266,13 @@
                                             قاعدة البيانات فارغة حالياً. سيظهر الطلاب تلقائياً عند التقاطهم بواسطة كاميرا
                                             الذكاء الاصطناعي، أو يمكنك إضافتهم يدوياً.
                                         </p>
-                                        <a href="{{ route('dashboard.students.create') }}"
-                                            class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
-                                            <i class="fa-solid fa-plus"></i>
-                                            <span>إضافة أول طالب تجريبي</span>
-                                        </a>
+                                        @can('students.create')
+                                            <a href="{{ route('dashboard.students.create') }}"
+                                                class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-xl hover:bg-indigo-700 transition">
+                                                <i class="fa-solid fa-plus"></i>
+                                                <span>إضافة أول طالب تجريبي</span>
+                                            </a>
+                                        @endcan
                                     </div>
                                 </td>
                             </tr>

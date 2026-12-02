@@ -95,14 +95,26 @@
                 @endif
             </form>
 
-            <a href="{{ route('dashboard.lectures.create') }}"
-                class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition shrink-0">
-                <i class="fa-solid fa-plus"></i>
-                <span>فتح أو جدولة محاضرة جديدة</span>
-            </a>
+            @can('lectures.create')
+                <a href="{{ route('dashboard.lectures.create') }}"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition shrink-0">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>فتح أو جدولة محاضرة جديدة</span>
+                </a>
+            @endcan
         </div>
 
         <!-- جدول المحاضرات -->
+        @php
+            $authUser = auth()->user();
+            $canViewLecture = $authUser->can('lectures.view');
+            $canDeleteLecture = $authUser->can('lectures.delete');
+            $canViewSubject = $authUser->can('subjects.view');
+            $canViewDept = $authUser->can('departments.view');
+            $canViewStage = $authUser->can('stages.view');
+            $canViewClassroom = $authUser->can('classrooms.view');
+            $lecturesColspan = ($canViewLecture || $canDeleteLecture) ? 6 : 5;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -113,27 +125,54 @@
                             <th class="py-4 px-6 font-bold">القسم والمرحلة</th>
                             <th class="py-4 px-6 font-bold">إحصائيات الحضور</th>
                             <th class="py-4 px-6 font-bold">حالة المحاضرة</th>
-                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @if ($canViewLecture || $canDeleteLecture)
+                                <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
                         @forelse($lectures as $lecture)
                             <tr class="hover:bg-slate-50/70 transition">
                                 <td class="py-4 px-6">
-                                    <a href="{{ route('dashboard.lectures.show', $lecture->id) }}" class="hover:underline">
-                                        <div class="flex items-center gap-3">
-                                            <div
-                                                class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center">
-                                                <i class="fa-solid fa-chalkboard"></i>
-                                            </div>
-                                            <div>
-                                                <p class="font-bold text-slate-800">{{ $lecture->title }}</p>
-                                                <span class="text-xs text-slate-400">المادة:
-                                                    {{ $lecture->subject->name ?? '—' }} | القاعة:
-                                                    {{ $lecture->classroom->name ?? '—' }}</span>
-                                            </div>
+                                    <div class="flex items-center gap-3">
+                                        <div
+                                            class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center">
+                                            <i class="fa-solid fa-chalkboard"></i>
                                         </div>
-                                    </a>
+                                        <div>
+                                            @if ($canViewLecture)
+                                                <a href="{{ route('dashboard.lectures.show', $lecture->id) }}"
+                                                    title="عرض تفاصيل المحاضرة"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                                    {{ $lecture->title }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">{{ $lecture->title }}</p>
+                                            @endif
+                                            <span class="text-xs text-slate-400">
+                                                المادة:
+                                                @if ($lecture->subject && $canViewSubject)
+                                                    <a href="{{ route('dashboard.subjects.show', $lecture->subject->id) }}"
+                                                        title="عرض تفاصيل المادة"
+                                                        class="text-slate-600 font-semibold hover:text-indigo-600 hover:underline transition">
+                                                        {{ $lecture->subject->name }}
+                                                    </a>
+                                                @else
+                                                    <span>{{ $lecture->subject?->name ?? '—' }}</span>
+                                                @endif
+                                                | القاعة:
+                                                @if ($lecture->classroom_id && $lecture->classroom && $canViewClassroom)
+                                                    <a href="{{ route('dashboard.classrooms.index', ['search' => $lecture->classroom->name]) }}"
+                                                        title="عرض القاعة في قائمة القاعات"
+                                                        class="text-slate-600 font-semibold hover:text-indigo-600 hover:underline transition">
+                                                        {{ $lecture->classroom->name }}
+                                                    </a>
+                                                @else
+                                                    <span>{{ $lecture->classroom?->name ?? '—' }}</span>
+                                                @endif
+                                            </span>
+                                        </div>
+                                    </div>
                                 </td>
 
                                 <td class="py-4 px-6 font-medium text-slate-700">
@@ -141,16 +180,26 @@
                                 </td>
 
                                 <td class="py-4 px-6">
-                                    <a href="{{ route('dashboard.departments.show', $lecture->department_id) }}"
-                                        class="hover:underline">
+                                    @if ($lecture->department && $canViewDept)
+                                        <a href="{{ route('dashboard.departments.show', $lecture->department->id) }}"
+                                            title="عرض تفاصيل القسم"
+                                            class="font-bold text-slate-700 block text-xs hover:text-indigo-600 hover:underline transition">
+                                            {{ $lecture->department->name }}
+                                        </a>
+                                    @else
                                         <span
-                                            class="font-bold text-slate-700 block text-xs">{{ $lecture->department->name ?? '—' }}</span>
-                                    </a>
-                                    <a href="{{ route('dashboard.stages.show', $lecture->stage_id) }}"
-                                        class="hover:underline">
+                                            class="font-bold text-slate-700 block text-xs">{{ $lecture->department?->name ?? '—' }}</span>
+                                    @endif
+                                    @if ($lecture->stage && $canViewStage)
+                                        <a href="{{ route('dashboard.stages.show', $lecture->stage->id) }}"
+                                            title="عرض تفاصيل المرحلة"
+                                            class="text-xs text-indigo-600 font-semibold hover:underline transition inline-block">
+                                            {{ $lecture->stage->name }}
+                                        </a>
+                                    @else
                                         <span
-                                            class="text-xs text-indigo-600 font-semibold">{{ $lecture->stage->name ?? '—' }}</span>
-                                    </a>
+                                            class="text-xs text-indigo-600 font-semibold">{{ $lecture->stage?->name ?? '—' }}</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6 text-xs">
@@ -177,33 +226,39 @@
                                     @endif
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('dashboard.lectures.show', $lecture->id) }}"
-                                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm">
-                                            <i class="fa-solid fa-eye"></i>
-                                            <span>الجرد الحي</span>
-                                        </a>
+                                @if ($canViewLecture || $canDeleteLecture)
+                                    <td class="py-4 px-6 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            @if ($canViewLecture)
+                                                <a href="{{ route('dashboard.lectures.show', $lecture->id) }}"
+                                                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition shadow-sm">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                    <span>الجرد الحي</span>
+                                                </a>
+                                            @endif
 
-                                        <form action="{{ route('dashboard.lectures.destroy', $lecture->id) }}"
-                                            method="POST" class="js-ajax-delete inline-block"
-                                            data-item-name="{{ $lecture->title ?? ($lecture->subject_name ?? 'المحاضرة #' . $lecture->id) }}"
-                                            data-counter="#lectures-count" data-confirm-title="حذف المحاضرة"
-                                            data-confirm-message="سيتم حذف المحاضرة وجميع سجلات الحضور المرتبطة بها نهائياً. هل تريد المتابعة؟"
-                                            data-empty-text="لا توجد محاضرات مسجلة حالياً.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-red-500 hover:text-red-700 transition"
-                                                title="حذف المحاضرة">
-                                                <i class="fa-solid fa-trash"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                                            @if ($canDeleteLecture)
+                                                <form action="{{ route('dashboard.lectures.destroy', $lecture->id) }}"
+                                                    method="POST" class="js-ajax-delete inline-block"
+                                                    data-item-name="{{ $lecture->title ?? ($lecture->subject_name ?? 'المحاضرة #' . $lecture->id) }}"
+                                                    data-counter="#lectures-count" data-confirm-title="حذف المحاضرة"
+                                                    data-confirm-message="سيتم حذف المحاضرة وجميع سجلات الحضور المرتبطة بها نهائياً. هل تريد المتابعة؟"
+                                                    data-empty-text="لا توجد محاضرات مسجلة حالياً.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-red-500 hover:text-red-700 transition"
+                                                        title="حذف المحاضرة">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="py-16 text-center text-slate-400">
+                                <td colspan="{{ $lecturesColspan }}" class="py-16 text-center text-slate-400">
                                     <i class="fa-solid fa-video-slash text-3xl mb-2 block"></i>
                                     لا توجد محاضرات مسجلة حالياً.
                                 </td>

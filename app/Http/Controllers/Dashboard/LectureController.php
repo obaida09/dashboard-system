@@ -29,7 +29,7 @@ class LectureController extends Controller
         $baseQuery = $this->scopeLecturesForUser(Lecture::query(), $user);
 
         $query = (clone $baseQuery)
-            ->with(['subject', 'department', 'stage'])
+            ->with(['subject', 'department', 'stage', 'classroom'])
             ->withCount([
                 'attendances as total_students',
                 'attendances as present_count' => function ($q) {

@@ -5,6 +5,15 @@
 @section('breadcrumb', 'نظرة عامة')
 
 @section('content')
+@php
+    $dashUser = auth()->user();
+    $canViewLecture = $dashUser->can('lectures.view');
+    $canViewDept = $dashUser->can('departments.view');
+    $canViewStage = $dashUser->can('stages.view');
+    $canViewSubject = $dashUser->can('subjects.view');
+    $canViewStudent = $dashUser->can('students.view');
+    $canEditStudent = $dashUser->can('students.edit');
+@endphp
 <div class="space-y-6">
 
     <!-- 1. الترحيب والأزرار السريعة -->
@@ -19,18 +28,24 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 shrink-0">
-            <a href="{{ route('dashboard.lectures.create') }}"
-               class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
-                <i class="fa-solid fa-circle-play"></i>
-                <span>فتح محاضرة جديدة</span>
-            </a>
-            <a href="{{ route('dashboard.reports.index') }}"
-               class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl backdrop-blur-md transition flex items-center gap-2">
-                <i class="fa-solid fa-file-contract"></i>
-                <span>تقارير الغيابات</span>
-            </a>
-        </div>
+        @canany(['lectures.create', 'reports.view'])
+            <div class="flex flex-wrap items-center gap-3 shrink-0">
+                @can('lectures.create')
+                    <a href="{{ route('dashboard.lectures.create') }}"
+                       class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                        <i class="fa-solid fa-circle-play"></i>
+                        <span>فتح محاضرة جديدة</span>
+                    </a>
+                @endcan
+                @can('reports.view')
+                    <a href="{{ route('dashboard.reports.index') }}"
+                       class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold rounded-xl backdrop-blur-md transition flex items-center gap-2">
+                        <i class="fa-solid fa-file-contract"></i>
+                        <span>تقارير الغيابات</span>
+                    </a>
+                @endcan
+            </div>
+        @endcanany
     </div>
 
     <!-- 2. بطاقات المؤشرات الرئيسية (KPIs) -->
@@ -108,16 +123,39 @@
                 @foreach($runningLectures as $live)
                     <div class="bg-white p-4 rounded-xl border border-rose-200 shadow-sm flex items-center justify-between">
                         <div>
-                            <h4 class="font-bold text-slate-800 text-sm">{{ $live->title }}</h4>
+                            @if($canViewLecture)
+                                <a href="{{ route('dashboard.lectures.show', $live->id) }}" title="عرض تفاصيل المحاضرة"
+                                   class="font-bold text-slate-800 text-sm hover:text-indigo-600 hover:underline transition block">
+                                    {{ $live->title }}
+                                </a>
+                            @else
+                                <h4 class="font-bold text-slate-800 text-sm">{{ $live->title }}</h4>
+                            @endif
                             <p class="text-xs text-slate-500 mt-1">
-                                {{ $live->department->name ?? '' }} ({{ $live->stage->name ?? '' }}) — الحضور المرصود:
+                                @if($live->department && $canViewDept)
+                                    <a href="{{ route('dashboard.departments.show', $live->department->id) }}" title="عرض تفاصيل القسم" class="hover:text-indigo-600 hover:underline transition">{{ $live->department->name }}</a>
+                                @else
+                                    {{ $live->department->name ?? '' }}
+                                @endif
+                                @if($live->stage)
+                                    (
+                                    @if($canViewStage)
+                                        <a href="{{ route('dashboard.stages.show', $live->stage->id) }}" title="عرض تفاصيل المرحلة" class="hover:text-indigo-600 hover:underline transition">{{ $live->stage->name }}</a>
+                                    @else
+                                        {{ $live->stage->name }}
+                                    @endif
+                                    )
+                                @endif
+                                — الحضور المرصود:
                                 <span class="font-bold text-emerald-600">{{ $live->present_count }} / {{ $live->total_count }}</span>
                             </p>
                         </div>
-                        <a href="{{ route('dashboard.lectures.show', $live->id) }}"
-                           class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shrink-0">
-                            دخول للجرد الحي
-                        </a>
+                        @if($canViewLecture)
+                            <a href="{{ route('dashboard.lectures.show', $live->id) }}"
+                               class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shrink-0">
+                                دخول للجرد الحي
+                            </a>
+                        @endif
                     </div>
                 @endforeach
             </div>
@@ -134,7 +172,9 @@
                     <h3 class="text-base font-bold text-slate-800">توزيع الطلاب حسب الأقسام العلمية</h3>
                     <p class="text-xs text-slate-500 mt-0.5">إحصائيات الأقسام الأكاديمية الفعّالة في الكلية</p>
                 </div>
-                <a href="{{ route('dashboard.departments.index') }}" class="text-xs font-bold text-indigo-600 hover:underline">عرض الكل</a>
+                @can('departments.view')
+                    <a href="{{ route('dashboard.departments.index') }}" class="text-xs font-bold text-indigo-600 hover:underline">عرض الكل</a>
+                @endcan
             </div>
 
             <div class="p-6 space-y-5">
@@ -147,10 +187,24 @@
                     <div>
                         <div class="flex items-center justify-between text-sm mb-1.5">
                             <div class="flex items-center gap-2">
-                                <span class="font-bold text-slate-800">{{ $dept->name }}</span>
+                                @if($canViewDept)
+                                    <a href="{{ route('dashboard.departments.show', $dept->id) }}" title="عرض تفاصيل القسم"
+                                       class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition">
+                                        {{ $dept->name }}
+                                    </a>
+                                @else
+                                    <span class="font-bold text-slate-800">{{ $dept->name }}</span>
+                                @endif
                                 <span class="text-xs font-mono px-2 py-0.5 bg-slate-100 text-slate-600 rounded">{{ $dept->code }}</span>
                             </div>
-                            <span class="text-xs font-bold text-indigo-600">{{ $dept->students_count }} طالب ({{ $percent }}%)</span>
+                            @if($canViewStudent)
+                                <a href="{{ route('dashboard.students.index', ['department_id' => $dept->id]) }}" title="عرض طلاب القسم"
+                                   class="text-xs font-bold text-indigo-600 hover:underline transition">
+                                    {{ $dept->students_count }} طالب ({{ $percent }}%)
+                                </a>
+                            @else
+                                <span class="text-xs font-bold text-indigo-600">{{ $dept->students_count }} طالب ({{ $percent }}%)</span>
+                            @endif
                         </div>
                         <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
                             <div class="h-full bg-indigo-600 rounded-full" style="width: {{ max($percent, 4) }}%"></div>
@@ -181,14 +235,23 @@
                                     AI
                                 </div>
                                 <div>
-                                    <p class="text-sm font-bold text-slate-800">{{ $st->name }}</p>
+                                    @if($canViewStudent)
+                                        <a href="{{ route('dashboard.students.show', $st->id) }}" title="عرض ملف الطالب"
+                                           class="text-sm font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                            {{ $st->name }}
+                                        </a>
+                                    @else
+                                        <p class="text-sm font-bold text-slate-800">{{ $st->name }}</p>
+                                    @endif
                                     <span class="text-[11px] text-slate-400">{{ $st->face_samples_count }} بصمة ملتقطة</span>
                                 </div>
                             </div>
-                            <a href="{{ route('dashboard.students.edit', $st->id) }}"
-                               class="px-3 py-1.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white rounded-lg text-xs font-bold transition">
-                                تسمية وتثبيت
-                            </a>
+                            @if($canEditStudent)
+                                <a href="{{ route('dashboard.students.edit', $st->id) }}"
+                                   class="px-3 py-1.5 bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white rounded-lg text-xs font-bold transition">
+                                    تسمية وتثبيت
+                                </a>
+                            @endif
                         </div>
                     @empty
                         <div class="p-8 text-center text-slate-400 text-xs">
@@ -199,11 +262,13 @@
                 </div>
             </div>
 
-            <div class="p-4 bg-slate-50 border-t border-slate-100 text-center">
-                <a href="{{ route('dashboard.students.index', ['filter' => 'default']) }}" class="text-xs font-bold text-indigo-600 hover:underline">
-                    مراجعة كافة الأسماء الافتراضية &larr;
-                </a>
-            </div>
+            @can('students.view')
+                <div class="p-4 bg-slate-50 border-t border-slate-100 text-center">
+                    <a href="{{ route('dashboard.students.index', ['filter' => 'default']) }}" class="text-xs font-bold text-indigo-600 hover:underline">
+                        مراجعة كافة الأسماء الافتراضية &larr;
+                    </a>
+                </div>
+            @endcan
         </div>
 
     </div>
@@ -215,10 +280,13 @@
                 <h3 class="text-base font-bold text-slate-800">أحدث جلسات المحاضرات</h3>
                 <p class="text-xs text-slate-500 mt-0.5">ملخص الحضور والغياب لآخر المحاضرات المفتوحة</p>
             </div>
-            <a href="{{ route('dashboard.lectures.index') }}" class="text-xs font-bold text-indigo-600 hover:underline">سجل المحاضرات الكامل</a>
+            @can('lectures.view')
+                <a href="{{ route('dashboard.lectures.index') }}" class="text-xs font-bold text-indigo-600 hover:underline">سجل المحاضرات الكامل</a>
+            @endcan
         </div>
 
         <div class="overflow-x-auto">
+            @php $recentLecturesColspan = auth()->user()->can('lectures.view') ? 5 : 4; @endphp
             <table class="w-full text-right border-collapse">
                 <thead>
                     <tr class="bg-slate-50 text-slate-500 text-xs uppercase border-b border-slate-200">
@@ -226,19 +294,49 @@
                         <th class="py-3.5 px-6 font-bold">القسم والمرحلة</th>
                         <th class="py-3.5 px-6 font-bold">الحضور / الغياب</th>
                         <th class="py-3.5 px-6 font-bold">الحالة</th>
-                        <th class="py-3.5 px-6 font-bold text-center">إجراء</th>
+                        @can('lectures.view')
+                            <th class="py-3.5 px-6 font-bold text-center">إجراء</th>
+                        @endcan
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-sm">
                     @forelse($recentLectures as $lec)
                         <tr class="hover:bg-slate-50/70 transition">
                             <td class="py-3.5 px-6">
-                                <p class="font-bold text-slate-800">{{ $lec->title }}</p>
-                                <span class="text-xs text-slate-400">{{ $lec->subject->name ?? '—' }}</span>
+                                @if($canViewLecture)
+                                    <a href="{{ route('dashboard.lectures.show', $lec->id) }}" title="عرض تفاصيل المحاضرة"
+                                       class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                        {{ $lec->title }}
+                                    </a>
+                                @else
+                                    <p class="font-bold text-slate-800">{{ $lec->title }}</p>
+                                @endif
+                                @if($lec->subject && $canViewSubject)
+                                    <a href="{{ route('dashboard.subjects.show', $lec->subject->id) }}" title="عرض تفاصيل المادة"
+                                       class="text-xs text-slate-400 hover:text-indigo-600 hover:underline transition">
+                                        {{ $lec->subject->name }}
+                                    </a>
+                                @else
+                                    <span class="text-xs text-slate-400">{{ $lec->subject->name ?? '—' }}</span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-6 text-xs">
-                                <span class="font-bold text-slate-700 block">{{ $lec->department->name ?? '—' }}</span>
-                                <span class="text-indigo-600">{{ $lec->stage->name ?? '—' }}</span>
+                                @if($lec->department && $canViewDept)
+                                    <a href="{{ route('dashboard.departments.show', $lec->department->id) }}" title="عرض تفاصيل القسم"
+                                       class="font-bold text-slate-700 block hover:text-indigo-600 hover:underline transition">
+                                        {{ $lec->department->name }}
+                                    </a>
+                                @else
+                                    <span class="font-bold text-slate-700 block">{{ $lec->department->name ?? '—' }}</span>
+                                @endif
+                                @if($lec->stage && $canViewStage)
+                                    <a href="{{ route('dashboard.stages.show', $lec->stage->id) }}" title="عرض تفاصيل المرحلة"
+                                       class="text-indigo-600 hover:underline transition inline-block">
+                                        {{ $lec->stage->name }}
+                                    </a>
+                                @else
+                                    <span class="text-indigo-600">{{ $lec->stage->name ?? '—' }}</span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-6 text-xs font-bold">
                                 <span class="text-emerald-600">حاضر: {{ $lec->present_count }}</span>
@@ -254,15 +352,17 @@
                                     <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700">مجدولة</span>
                                 @endif
                             </td>
-                            <td class="py-3.5 px-6 text-center">
-                                <a href="{{ route('dashboard.lectures.show', $lec->id) }}" class="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-xs font-bold hover:bg-indigo-600 hover:text-white transition">
-                                    استعراض الكشف
-                                </a>
-                            </td>
+                            @can('lectures.view')
+                                <td class="py-3.5 px-6 text-center">
+                                    <a href="{{ route('dashboard.lectures.show', $lec->id) }}" class="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-xs font-bold hover:bg-indigo-600 hover:text-white transition">
+                                        استعراض الكشف
+                                    </a>
+                                </td>
+                            @endcan
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="py-10 text-center text-slate-400 text-xs">لا توجد محاضرات مسجلة حتى الآن.</td>
+                            <td colspan="{{ $recentLecturesColspan }}" class="py-10 text-center text-slate-400 text-xs">لا توجد محاضرات مسجلة حتى الآن.</td>
                         </tr>
                     @endforelse
                 </tbody>

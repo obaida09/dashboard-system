@@ -96,14 +96,25 @@
                 @endif
             </form>
 
-            <a href="{{ route('dashboard.subjects.create') }}"
-                class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition shrink-0">
-                <i class="fa-solid fa-plus"></i>
-                <span>إضافة مادة دراسية</span>
-            </a>
+            @can('subjects.manage')
+                <a href="{{ route('dashboard.subjects.create') }}"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-lg shadow-indigo-600/20 transition shrink-0">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>إضافة مادة دراسية</span>
+                </a>
+            @endcan
         </div>
 
         <!-- جدول المواد -->
+        @php
+            $subjUser = auth()->user();
+            $canViewSubject = $subjUser->can('subjects.view');
+            $canManageSubject = $subjUser->can('subjects.manage');
+            $canViewDept = $subjUser->can('departments.view');
+            $canViewStage = $subjUser->can('stages.view');
+            $canEditUser = $subjUser->can('users.edit');
+            $subjectsColspan = ($canViewSubject || $canManageSubject) ? 6 : 5;
+        @endphp
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full text-right border-collapse">
@@ -114,7 +125,9 @@
                             <th class="py-4 px-6 font-bold">القسم والمرحلة</th>
                             <th class="py-4 px-6 font-bold">الفصل / الوحدات</th>
                             <th class="py-4 px-6 font-bold">الحالة</th>
-                            <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @if ($canViewSubject || $canManageSubject)
+                                <th class="py-4 px-6 font-bold text-center">الإجراءات</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-sm">
@@ -127,7 +140,15 @@
                                             <i class="fa-solid fa-book"></i>
                                         </div>
                                         <div>
-                                            <p class="font-bold text-slate-800">{{ $subject->name }}</p>
+                                            @if ($canViewSubject)
+                                                <a href="{{ route('dashboard.subjects.show', $subject->id) }}"
+                                                    title="عرض تفاصيل المادة"
+                                                    class="font-bold text-slate-800 hover:text-indigo-600 hover:underline transition block">
+                                                    {{ $subject->name }}
+                                                </a>
+                                            @else
+                                                <p class="font-bold text-slate-800">{{ $subject->name }}</p>
+                                            @endif
                                             <span
                                                 class="text-xs font-mono text-slate-400">{{ $subject->code ?: 'بدون رمز' }}</span>
                                         </div>
@@ -136,14 +157,38 @@
 
                                 <td class="py-4 px-6 font-medium text-slate-700">
                                     <i class="fa-solid fa-chalkboard-user text-slate-400 ml-1.5"></i>
-                                    {{ $subject->display_teacher ?: '— غير محدد —' }}
+                                    @if ($canEditUser && $subject->relationLoaded('teachers') && $subject->teachers->isNotEmpty())
+                                        @foreach ($subject->teachers as $teacher)
+                                            <a href="{{ route('dashboard.users.edit', $teacher->id) }}"
+                                                title="تعديل بيانات التدريسي"
+                                                class="hover:text-indigo-600 hover:underline transition">{{ $teacher->name }}</a>@if (!$loop->last)، @endif
+                                        @endforeach
+                                    @else
+                                        <span>{{ $subject->display_teacher ?: '— غير محدد —' }}</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6">
-                                    <span
-                                        class="font-bold text-slate-700 block text-xs">{{ $subject->department->name ?? '—' }}</span>
-                                    <span
-                                        class="text-xs text-indigo-600 font-semibold">{{ $subject->stage->name ?? '—' }}</span>
+                                    @if ($subject->department && $canViewDept)
+                                        <a href="{{ route('dashboard.departments.show', $subject->department->id) }}"
+                                            title="عرض تفاصيل القسم"
+                                            class="font-bold text-slate-700 block text-xs hover:text-indigo-600 hover:underline transition">
+                                            {{ $subject->department->name }}
+                                        </a>
+                                    @else
+                                        <span
+                                            class="font-bold text-slate-700 block text-xs">{{ $subject->department?->name ?? '—' }}</span>
+                                    @endif
+                                    @if ($subject->stage && $canViewStage)
+                                        <a href="{{ route('dashboard.stages.show', $subject->stage->id) }}"
+                                            title="عرض تفاصيل المرحلة"
+                                            class="text-xs text-indigo-600 font-semibold hover:underline transition inline-block">
+                                            {{ $subject->stage->name }}
+                                        </a>
+                                    @else
+                                        <span
+                                            class="text-xs text-indigo-600 font-semibold">{{ $subject->stage?->name ?? '—' }}</span>
+                                    @endif
                                 </td>
 
                                 <td class="py-4 px-6 text-xs">
@@ -169,36 +214,42 @@
                                     @endif
                                 </td>
 
-                                <td class="py-4 px-6 text-center">
-                                    <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('dashboard.subjects.show', $subject->id) }}"
-                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-pink-50 hover:bg-pink-600 text-pink-600 hover:text-white rounded-lg text-xs font-bold transition">
-                                            <i class="fa-solid fa-eye"></i>
-                                            <span>التفاصيل</span>
-                                        </a>
+                                @if ($canViewSubject || $canManageSubject)
+                                    <td class="py-4 px-6 text-center">
+                                        <div class="flex items-center justify-center gap-2">
+                                            @if ($canViewSubject)
+                                                <a href="{{ route('dashboard.subjects.show', $subject->id) }}"
+                                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-pink-50 hover:bg-pink-600 text-pink-600 hover:text-white rounded-lg text-xs font-bold transition">
+                                                    <i class="fa-solid fa-eye"></i>
+                                                    <span>التفاصيل</span>
+                                                </a>
+                                            @endif
 
-                                        <a href="{{ route('dashboard.subjects.edit', $subject->id) }}"
-                                            class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
-                                            <i class="fa-solid fa-pen-to-square"></i>
-                                        </a>
+                                            @if ($canManageSubject)
+                                                <a href="{{ route('dashboard.subjects.edit', $subject->id) }}"
+                                                    class="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </a>
 
-                                        <form action="{{ route('dashboard.subjects.destroy', $subject->id) }}"
-                                            method="POST" class="js-ajax-delete inline-block"
-                                            data-item-name="مادة {{ $subject->name }}" data-counter="#subjects-count"
-                                            data-empty-text="لا توجد مواد دراسية مضافة حالياً.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
-                                                title="حذف المادة">
-                                                <i class="fa-solid fa-trash"></i>
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
+                                                <form action="{{ route('dashboard.subjects.destroy', $subject->id) }}"
+                                                    method="POST" class="js-ajax-delete inline-block"
+                                                    data-item-name="مادة {{ $subject->name }}" data-counter="#subjects-count"
+                                                    data-empty-text="لا توجد مواد دراسية مضافة حالياً.">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="text-rose-500 hover:text-rose-700 transition"
+                                                        title="حذف المادة">
+                                                        <i class="fa-solid fa-trash"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="py-16 text-center text-slate-400">
+                                <td colspan="{{ $subjectsColspan }}" class="py-16 text-center text-slate-400">
                                     <i class="fa-solid fa-book-open text-3xl mb-2 block"></i>
                                     لا توجد مواد دراسية مضافة حالياً.
                                 </td>
